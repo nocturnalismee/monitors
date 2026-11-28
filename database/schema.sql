@@ -28,6 +28,7 @@ CREATE TABLE IF NOT EXISTS servers (
     maintenance_until DATETIME DEFAULT NULL,
     push_allowed_ips TEXT DEFAULT NULL,
     latest_metric_id BIGINT DEFAULT NULL,
+    latest_metric_recorded_at DATETIME DEFAULT NULL,
     last_seen_at DATETIME DEFAULT NULL,
     active TINYINT(1) NOT NULL DEFAULT 1,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,

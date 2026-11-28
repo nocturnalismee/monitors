@@ -171,11 +171,15 @@ final class PushController
             $metricPlaceholders[] = $ph;
             $metricParams[$ph] = $metricValues[$col];
         }
+        // One timestamp for the metric row, the latest-metric pointer, and the
+        // response: they must agree even when the request straddles a second.
+        $recordedAt = date('Y-m-d H:i:s');
+        $metricParams[':recorded_at'] = $recordedAt;
         $ingestPdo = db();
         $ingestPdo->beginTransaction();
         try {
             db_exec(
-                'INSERT INTO metrics (' . implode(', ', $metricColumns) . ', recorded_at) VALUES (' . implode(', ', $metricPlaceholders) . ', NOW())',
+                'INSERT INTO metrics (' . implode(', ', $metricColumns) . ', recorded_at) VALUES (' . implode(', ', $metricPlaceholders) . ', :recorded_at)',
                 $metricParams
             );
         } catch (Throwable $e) {
@@ -187,18 +191,19 @@ final class PushController
         }
         $metricId = (int) db()->lastInsertId();
 
-        // Update latest_metric_id pointer for optimized JOIN queries
-        if ($metricId > 0 && db_column_exists('servers', 'latest_metric_id')) {
+        // Move the latest_metric_id pointer in the same transaction as the
+        // insert. A failure here must roll the metric back: a stored sample
+        // with a stale pointer breaks every latest-metric JOIN until the next
+        // push, so the error is deliberately not swallowed.
+        if ($metricId > 0) {
             try {
-                $lastSeenSql = db_column_exists('servers', 'last_seen_at') ? ', last_seen_at = NOW()' : '';
-                db_exec('UPDATE servers SET latest_metric_id = :mid' . $lastSeenSql . ' WHERE id = :sid', [
-                    ':mid' => $metricId,
-                    ':sid' => $serverId,
-                ]);
+                \App\Services\ServerStateService::touchLatestMetric($serverId, $metricId, $recordedAt);
             } catch (Throwable $e) {
-                // Best-effort pointer: a contended servers row must not
-                // discard the already-persisted metric sample above.
+                if ($ingestPdo->inTransaction()) {
+                    $ingestPdo->rollBack();
+                }
                 error_log('push.php latest metric update failed server_id=' . $serverId . ' error=' . $e->getMessage());
+                json_response(['error' => 'Failed to update latest metric pointer'], 500);
             }
         }
 
@@ -274,8 +279,7 @@ final class PushController
         // evaluateServerThresholdAlerts(), evaluateCurrentServiceDownAlerts().
         invalidate_status_cache($serverId);
 
-        $recordedAt = db_one('SELECT DATE_FORMAT(NOW(), "%Y-%m-%d %H:%i:%s") AS ts');
-        return Response::json(['status' => 'ok', 'recorded_at' => $recordedAt['ts'] ?? date('Y-m-d H:i:s')], 200);
+        return Response::json(['status' => 'ok', 'recorded_at' => $recordedAt], 200);
     }
 
     private static function dbTableExists(string $table): bool
