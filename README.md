@@ -124,7 +124,7 @@ monitors/
    ```
    http://your-server-ip-or-domain/install.php
    ```
-5. Follow the step-by-step setup wizard to configure your database and create the initial administrator account.
+5. Follow the step-by-step setup wizard to configure your database and create the initial administrator account. The installer asks for the admin username and a password of at least 12 characters (typed twice); no default account exists.
 6. **Security Note**: Once installation succeeds, create `config/.installer-locked` (or delete/rename `public/install.php`) to disable the installer. A reminder banner is shown to admins while the installer stays reachable.
 
 ---
@@ -174,9 +174,15 @@ Then open `http://localhost:8010/install.php` (Database host: `db`, port: `3306`
    mysql -u your_db_user -p monitors < database/seed.sql
    php migrate.php
    ```
-4. Default seed credentials:
-   * **Admin**: `admin` / `admin123` *(change immediately upon login!)*
-   * **Viewer**: `support` / `admin123`
+4. Create the first administrator. No default credentials ship with the app, and
+   `database/seed.sql` contains sample servers only. Provision an admin with a
+   password of at least 12 characters:
+   ```bash
+   HASH="$(php -r 'echo password_hash($argv[1], PASSWORD_BCRYPT, ["cost" => 12]);' 'your-strong-password')"
+   mysql -u your_db_user -p monitors -e \
+     "INSERT INTO users (username, password_hash, role) VALUES ('your_admin', '${HASH}', 'admin');"
+   ```
+   Rotate the password later with `php reset-password.php`.
 
 ---
 
@@ -265,7 +271,9 @@ php tests/architecture_test.php
 
 # Run end-to-end smoke tests (requires running instance)
 BASE_URL=http://127.0.0.1:8000 bash tests/api_smoke.sh
-BASE_URL=http://127.0.0.1:8000 bash tests/authz_matrix.sh
+# No default accounts ship with the app: pass the admin credentials you created
+# during install. Viewer checks are optional (TEST_VIEWER_USER/TEST_VIEWER_PASS).
+BASE_URL=http://127.0.0.1:8000 TEST_ADMIN_USER=admin TEST_ADMIN_PASS='<your-password>' bash tests/authz_matrix.sh
 ```
 
 ---

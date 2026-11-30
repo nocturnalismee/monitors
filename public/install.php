@@ -3,6 +3,13 @@ declare(strict_types=1);
 
 require __DIR__ . '/../config/bootstrap.php';
 
+// Test-only guard: tests include this file to exercise the pure helper
+// functions below. Every function is hoisted, so returning here skips the
+// request/session/install work without affecting a normal web request.
+if (defined('MONITORS_INSTALL_TEST_MODE') && PHP_SAPI === 'cli') {
+    return;
+}
+
 // Kill-switch: create config/.installer-locked to disable this installer entirely,
 // even if config/local.php is deleted. Prefer removing this file after setup.
 if (is_file(MONITORS_BASE_DIR . '/config/.installer-locked')) {
@@ -67,9 +74,50 @@ function splitSqlStatements(string $sql): array
     return $statements;
 }
 
+/**
+ * True when a config/local.php or config/local.php.bak exists under $baseDir.
+ *
+ * A leftover backup of the local config means this box was configured before:
+ * re-running the installer would rotate APP_KEY and orphan data.
+ */
+function installerConfigArtifactsExist(string $baseDir): bool
+{
+    $baseDir = rtrim($baseDir, '/\\');
+    return is_file($baseDir . '/config/local.php') || is_file($baseDir . '/config/local.php.bak');
+}
+
+/**
+ * True when the given connection already contains user rows.
+ *
+ * A missing/unreachable users table simply means "not installed yet" on this
+ * connection, so failures are reported as "no users".
+ */
+function targetDatabaseHasUsers(PDO $pdo): bool
+{
+    try {
+        $stmt = $pdo->query('SELECT COUNT(*) FROM users');
+        if ($stmt === false) {
+            return false;
+        }
+        return ((int) $stmt->fetchColumn()) > 0;
+    } catch (Throwable) {
+        return false;
+    }
+}
+
 function isAlreadyInstalled(): bool
 {
-    return is_file(MONITORS_BASE_DIR . '/config/local.php');
+    if (installerConfigArtifactsExist(MONITORS_BASE_DIR)) {
+        return true;
+    }
+
+    // Last resort: an existing database with users must never be re-installed
+    // over. A fresh or unreachable database simply means "not installed yet".
+    try {
+        return targetDatabaseHasUsers(db());
+    } catch (Throwable) {
+        return false;
+    }
 }
 
 function executeSqlFile(PDO $pdo, string $filePath): int
@@ -379,18 +427,69 @@ function verifyFreshInstallSchema(PDO $pdo): array
     return array_keys($checks);
 }
 
+/**
+ * Validates the administrator credentials collected by the installer form.
+ *
+ * @return list<string> Human-readable errors; empty when the credentials are acceptable.
+ */
+function validateAdminCredentials(string $username, string $password, string $confirm): array
+{
+    $errors = [];
+    $username = trim($username);
+
+    if ($username === '') {
+        $errors[] = 'Admin username is required.';
+    } elseif (strlen($username) < 3 || strlen($username) > 50) {
+        $errors[] = 'Admin username must be between 3 and 50 characters.';
+    } elseif (preg_match('/^[A-Za-z0-9._-]+$/', $username) !== 1) {
+        $errors[] = 'Admin username may only contain letters, numbers, dots, underscores, and hyphens.';
+    }
+
+    if (strlen($password) < 12) {
+        $errors[] = 'Admin password must be at least 12 characters.';
+    }
+
+    if ($confirm !== $password) {
+        $errors[] = 'Admin password confirmation does not match.';
+    }
+
+    return $errors;
+}
+
+/**
+ * Creates the installer's admin account, or refreshes its password when the
+ * username already exists.
+ *
+ * @return bool True when this call inserted the row; false when it already existed.
+ */
+function provisionAdminUser(PDO $pdo, string $username, string $passwordHash): bool
+{
+    $exists = $pdo->prepare('SELECT COUNT(*) FROM users WHERE username = :username');
+    $exists->execute([':username' => $username]);
+    $createdNow = ((int) $exists->fetchColumn()) === 0;
+
+    $stmt = $pdo->prepare(
+        "INSERT INTO users (username, password_hash, role)
+    VALUES (:username, :password_hash, 'admin')
+    ON DUPLICATE KEY UPDATE password_hash = :password_hash_update, username = username"
+    );
+    $stmt->execute([
+        ':username' => $username,
+        ':password_hash' => $passwordHash,
+        ':password_hash_update' => $passwordHash,
+    ]);
+
+    return $createdNow;
+}
+
 function ensureBaseRecordsWithoutSeed(PDO $pdo): void
 {
-    $pdo->exec(
-        "INSERT INTO users (username, password_hash, role)
-    VALUES ('admin', '', 'admin')
-    ON DUPLICATE KEY UPDATE role = VALUES(role)"
-    );
-
+    // Never overwrite settings on an existing install: the duplicate branch is a
+    // self-assignment no-op, so only an already-present key is left untouched.
     $insert = $pdo->prepare(
         'INSERT INTO app_settings (setting_key, setting_value)
     VALUES (:key, :value)
-    ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)'
+    ON DUPLICATE KEY UPDATE setting_key = setting_key'
     );
 
     foreach (defaultAppSettings() as $key => $value) {
@@ -458,6 +557,8 @@ if ($csrfToken === '') {
 
 $errors = [];
 $success = false;
+$installerRemoved = false;
+$installerAlreadyAbsent = false;
 $mode = 'install';
 $lastOperation = '';
 $summary = [];
@@ -489,7 +590,9 @@ $defaultValues = [
 'trusted_proxies' => '127.0.0.1,::1',
 'turnstile_site_key' => '',
 'turnstile_secret_key' => '',
+'admin_username' => '',
 'admin_password' => '',
+'admin_confirm_password' => '',
 'import_seed' => '0',
 ];
 
@@ -502,6 +605,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     foreach (array_keys($defaultValues) as $key) {
         if ($key === 'import_seed') {
             $data[$key] = isset($_POST[$key]) ? '1' : '0';
+            continue;
+        }
+        // Passwords are used verbatim: trimming would silently change what was typed.
+        if ($key === 'admin_password' || $key === 'admin_confirm_password') {
+            $data[$key] = (string) ($_POST[$key] ?? $defaultValues[$key]);
             continue;
         }
         $data[$key] = trim((string) ($_POST[$key] ?? $defaultValues[$key]));
@@ -517,11 +625,12 @@ if ($installed) {
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$installed) {
-    if ($data['db_name'] === '' || $data['db_user'] === '' || $data['admin_password'] === '') {
-        $errors[] = 'Database name, database user, and admin password are required.';
+    if ($data['db_name'] === '' || $data['db_user'] === '') {
+        $errors[] = 'Database name and database user are required.';
     }
-    if (strlen($data['admin_password']) < 8) {
-        $errors[] = 'Admin password must be at least 8 characters.';
+    $data['admin_username'] = trim($data['admin_username']);
+    foreach (validateAdminCredentials($data['admin_username'], $data['admin_password'], $data['admin_confirm_password']) as $credentialError) {
+        $errors[] = $credentialError;
     }
     if (($data['turnstile_site_key'] === '') !== ($data['turnstile_secret_key'] === '')) {
         $errors[] = 'Turnstile keys: provide both Site Key and Secret Key (or leave both empty).';
@@ -533,6 +642,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$installed) {
     $data['app_url'] = $appUrl;
 
     if (empty($errors)) {
+        $pdo = null;
+        $adminRowCreated = false;
+        $configWritten = false;
         try {
             $schemaPath = MONITORS_BASE_DIR . '/database/schema.sql';
             $seedPath = MONITORS_BASE_DIR . '/database/seed.sql';
@@ -564,6 +676,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$installed) {
             $stepStatus['db'] = 'success';
 
             $pdo = makePdo($data['db_host'], $data['db_port'], $dbNameSafe, $data['db_user'], $data['db_pass']);
+
+            // Re-check the *target* database (host/name/user from the form), not
+            // just the constant-configured one probed by isAlreadyInstalled().
+            // Runs before the schema import and before any APP_KEY generation so
+            // a populated database is never written to.
+            if (targetDatabaseHasUsers($pdo)) {
+                throw new RuntimeException(
+                    'Already installed: the target database already contains users. '
+                    . 'Refusing to overwrite an existing instance; nothing was written.'
+                );
+            }
+
             $schemaCount = executeSqlFile($pdo, $schemaPath);
             $summary[] = ['step' => 'schema', 'message' => 'Schema diimport: ' . $schemaCount . ' statement.'];
             $verifiedSchemaItems = verifyFreshInstallSchema($pdo);
@@ -576,18 +700,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$installed) {
                 $stepStatus['seed'] = 'success';
             } else {
                 ensureBaseRecordsWithoutSeed($pdo);
-                $summary[] = ['step' => 'seed', 'message' => 'Seed sample dilewati. Admin + app_settings default dibuat.'];
+                $summary[] = ['step' => 'seed', 'message' => 'Seed sample dilewati. app_settings default dibuat.'];
                 $stepStatus['seed'] = 'skipped';
             }
-
-            $passwordHash = password_hash($data['admin_password'], PASSWORD_BCRYPT, ['cost' => 12]);
-            $pdo->exec(
-                "INSERT INTO users (username, password_hash, role)
-            VALUES ('admin', '', 'admin')
-            ON DUPLICATE KEY UPDATE role = VALUES(role)"
-            );
-            $stmt = $pdo->prepare('UPDATE users SET password_hash = :hash WHERE username = :username');
-            $stmt->execute([':hash' => $passwordHash, ':username' => 'admin']);
 
             $migrationFiles = discoverMigrations($migrationDir);
             $migrationResult = markMigrationsAsApplied($pdo, $migrationFiles);
@@ -608,6 +723,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$installed) {
                 $summary[] = ['step' => 'migrations', 'message' => 'No pending migrations.'];
             }
             $stepStatus['migrations'] = 'success';
+
+            // Provision the admin row before writing config/local.php: a failed
+            // install can then compensating-delete a row this attempt created,
+            // so the users-count guard returns 0 and the operator can retry.
+            $passwordHash = password_hash($data['admin_password'], PASSWORD_BCRYPT, ['cost' => 12]);
+            $adminRowCreated = provisionAdminUser($pdo, $data['admin_username'], $passwordHash);
+            $summary[] = [
+                'step' => 'admin',
+                'message' => $adminRowCreated
+                    ? 'Administrator account created: ' . $data['admin_username']
+                    : 'Administrator password updated: ' . $data['admin_username'],
+            ];
 
             $localConfig = [
                 'APP_NAME' => $data['app_name'],
@@ -632,6 +759,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$installed) {
                 'TURNSTILE_SECRET_KEY' => $data['turnstile_secret_key'],
             ];
             writeLocalConfig($localConfig);
+            $configWritten = true;
             $summary[] = ['step' => 'config', 'message' => 'Local configuration written to config/local.php successfully.'];
             $stepStatus['config'] = 'success';
 
@@ -641,13 +769,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$installed) {
             // Auto-remove installer on successful fresh install for security
             if ($success && $lastOperation === 'install') {
                 $installPath = __FILE__;
-                if (is_file($installPath)) {
-                    @unlink($installPath);
+                if (!is_file($installPath)) {
+                    $installerRemoved = true;
+                    $installerAlreadyAbsent = true;
+                    $summary[] = ['step' => 'cleanup', 'message' => 'Installer already absent; nothing to delete.'];
+                } elseif (@unlink($installPath)) {
+                    $installerRemoved = true;
                     $summary[] = ['step' => 'cleanup', 'message' => 'Installer auto-deleted for security.'];
+                } else {
+                    $installerRemoved = false;
+                    $summary[] = ['step' => 'cleanup', 'message' => 'Could not auto-delete the installer. Delete public/install.php manually.'];
                 }
             }
             $mode = 'upgrade';
         } catch (Throwable $e) {
+            // A failed install must not leave an admin row behind: otherwise the
+            // users-count guard trips on the next attempt and the instance can
+            // never be installed. Only delete a row this attempt created, and
+            // never once config/local.php exists (the instance is then considered
+            // installed and the operator needs the account).
+            if ($adminRowCreated && !$configWritten && !installerConfigArtifactsExist(MONITORS_BASE_DIR) && $pdo instanceof PDO) {
+                try {
+                    $cleanup = $pdo->prepare('DELETE FROM users WHERE username = :username');
+                    $cleanup->execute([':username' => $data['admin_username']]);
+                } catch (Throwable) {
+                    // Best effort: the next attempt's guard message still explains.
+                }
+            }
             $errors[] = 'Installation failed: ' . $e->getMessage();
             foreach ($stepStatus as $step => $status) {
                 if ($status === 'pending') {
@@ -750,7 +898,11 @@ $stepperSteps = [
 <?php if ($success): ?>
 <div class="alert alert-success" role="status">
 <?= $lastOperation === 'install' ? 'Installation successful.' : 'Migration upgrade successful (CLI).' ?>
-<div class="mt-2">Installer has been auto-deleted. Please verify `config/local.php` is not world-readable.</div>
+<div class="mt-2"><?= $installerRemoved
+    ? ($installerAlreadyAbsent
+        ? 'Installer was already absent; nothing to delete.'
+        : 'Installer has been auto-deleted. Please verify `config/local.php` is not world-readable.')
+    : 'Could not auto-delete the installer. Delete public/install.php manually, then verify `config/local.php` is not world-readable.' ?></div>
 </div>
 <?php endif; ?>
 
@@ -866,9 +1018,17 @@ $stepperSteps = [
 <fieldset class="install-group">
 <legend><span class="install-group-num" aria-hidden="true">5</span>Administrator</legend>
 <div class="row g-3">
+<div class="col-md-6">
+<label class="form-label" for="install-admin-username">Admin username</label>
+<input class="form-control" id="install-admin-username" name="admin_username" value="<?= h($data['admin_username']) ?>" minlength="3" maxlength="50" pattern="[A-Za-z0-9._-]{3,50}" title="3–50 characters: letters, numbers, dots, underscores, and hyphens only." autocomplete="username" required>
+</div>
+<div class="col-md-6">
+<label class="form-label" for="install-admin-password">Initial admin password <span class="text-muted fw-normal">(at least 12 characters)</span></label>
+<input class="form-control" id="install-admin-password" type="password" name="admin_password" minlength="12" autocomplete="new-password" required>
+</div>
 <div class="col-12">
-<label class="form-label" for="install-admin-password">Initial admin password <span class="text-muted fw-normal">(user: admin, at least 8 characters)</span></label>
-<input class="form-control" id="install-admin-password" type="password" name="admin_password" autocomplete="new-password" required>
+<label class="form-label" for="install-admin-confirm-password">Confirm initial admin password</label>
+<input class="form-control" id="install-admin-confirm-password" type="password" name="admin_confirm_password" minlength="12" autocomplete="new-password" required>
 </div>
 <div class="col-12">
 <div class="form-check">
@@ -885,7 +1045,7 @@ $stepperSteps = [
 </form>
 <?php else: ?>
 <div class="alert alert-warning" role="status">
-Install mode is locked because <code>config/local.php</code> already exists.
+Install mode is locked because this instance is already installed: <code>config/local.php</code> or <code>config/local.php.bak</code> exists, or the configured database already contains users.
 Web upgrade is disabled. Run pending migrations from the CLI:
 <code>php migrate.php</code>
 </div>

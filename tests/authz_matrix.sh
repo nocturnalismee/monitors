@@ -1,16 +1,22 @@
 #!/usr/bin/env bash
 # v2 port: tests/authz_matrix.sh (clean URLs)
 # Dev server: php -S 127.0.0.1:8000 -t public public/router.php
-# Usage: BASE_URL=http://127.0.0.1:8000 bash tests/authz_matrix.sh
+# Usage: BASE_URL=http://127.0.0.1:8000 TEST_ADMIN_USER=<admin> TEST_ADMIN_PASS=<password> bash tests/authz_matrix.sh
 set -euo pipefail
 
 BASE_URL="${BASE_URL:-http://127.0.0.1:8000}"
-ADMIN_USER="${ADMIN_USER:-admin}"
-ADMIN_PASS="${ADMIN_PASS:-admin123}"
-VIEWER_USER="${VIEWER_USER:-}"
-VIEWER_PASS="${VIEWER_PASS:-admin123}"
-if [[ -z "${VIEWER_USER}" ]]; then
-  VIEWER_USER="support"
+# No default credentials are shipped. Create the accounts yourself (the web
+# installer asks for the admin username and a password of at least 12 chars).
+TEST_ADMIN_USER="${TEST_ADMIN_USER:-}"
+TEST_ADMIN_PASS="${TEST_ADMIN_PASS:-}"
+TEST_VIEWER_USER="${TEST_VIEWER_USER:-}"
+TEST_VIEWER_PASS="${TEST_VIEWER_PASS:-}"
+
+if [[ -z "${TEST_ADMIN_USER}" || -z "${TEST_ADMIN_PASS}" ]]; then
+  echo "TEST_ADMIN_USER and TEST_ADMIN_PASS are required; there are no default credentials." >&2
+  echo "Usage: BASE_URL=http://127.0.0.1:8000 TEST_ADMIN_USER=<admin> TEST_ADMIN_PASS=<password> bash tests/authz_matrix.sh" >&2
+  echo "Optional: TEST_VIEWER_USER / TEST_VIEWER_PASS enable the viewer restriction checks." >&2
+  exit 2
 fi
 
 COOKIE_ADMIN="$(mktemp)"
@@ -80,22 +86,22 @@ assert_viewer_denied() {
 }
 
 echo "Running AuthZ matrix on ${BASE_URL}"
-login_user "$ADMIN_USER" "$ADMIN_PASS" "$COOKIE_ADMIN"
+login_user "$TEST_ADMIN_USER" "$TEST_ADMIN_PASS" "$COOKIE_ADMIN"
 
 assert_admin_page_ok "/servers/add"
 assert_admin_page_ok "/servers/1/edit"
 assert_admin_page_ok "/settings"
 assert_admin_page_ok "/export"
 
-if [[ -n "$VIEWER_USER" && -n "$VIEWER_PASS" ]]; then
-  login_user "$VIEWER_USER" "$VIEWER_PASS" "$COOKIE_VIEWER"
+if [[ -n "$TEST_VIEWER_USER" && -n "$TEST_VIEWER_PASS" ]]; then
+  login_user "$TEST_VIEWER_USER" "$TEST_VIEWER_PASS" "$COOKIE_VIEWER"
   assert_viewer_denied "/servers/add"
   assert_viewer_denied "/servers/1/edit"
   assert_viewer_denied "/settings"
   assert_viewer_denied "/export"
 else
   echo "Viewer credentials are not set; viewer AuthZ checks skipped."
-  echo "Set VIEWER_USER and VIEWER_PASS to validate non-admin restrictions."
+  echo "Set TEST_VIEWER_USER and TEST_VIEWER_PASS to validate non-admin restrictions."
 fi
 
 echo "authz_matrix passed"
