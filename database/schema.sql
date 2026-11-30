@@ -337,6 +337,14 @@ CREATE TABLE IF NOT EXISTS ingest_dedup (
     INDEX idx_ingest_dedup_received (received_at)
 ) ENGINE=InnoDB;
 
+CREATE TABLE IF NOT EXISTS push_replay (
+    server_id INT NOT NULL,
+    signature_hash CHAR(64) NOT NULL,
+    expires_at DATETIME NOT NULL,
+    PRIMARY KEY (server_id, signature_hash),
+    INDEX idx_push_replay_expires (expires_at)
+) ENGINE=InnoDB;
+
 CREATE TABLE IF NOT EXISTS rollup_state (
     bucket_seconds INT NOT NULL PRIMARY KEY,
     last_recorded_at DATETIME NOT NULL,

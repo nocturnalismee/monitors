@@ -63,7 +63,7 @@ Monitors adheres to a clean Front Controller architecture, custom PSR-style auto
 
 ### 🔒 6. Security & Ingestion Integrity
 * **Hashed Agent Tokens**: Ingested tokens are stored as non-reversible `SHA-256` hashes (`CHAR(64)`).
-* **Optional HMAC-SHA256 Ingest Signing**: Protect against replay and spoofing attacks via `X-Server-Timestamp` and `X-Server-Signature` headers.
+* **Optional HMAC-SHA256 Ingest Signing**: Protect against replay and spoofing attacks via `X-Server-Timestamp` and `X-Server-Signature` headers. Every push attempt must use a fresh timestamp/signature; a reused signature is rejected with `409 Replayed request`.
 * **Bot Protection & Rate Limiting**: Native Cloudflare Turnstile integration for login access and file-based token bucket rate limiters.
 * **Role-Based Access Control (RBAC)**: Distinct permissions for `admin` (management & configuration) and `viewer` (read-only monitoring).
 * **Public Alerts Are Redacted by Default**: `GET /api/public-alerts` hides alert messages and returns the fixed text `Alert detail is hidden in public mode.` for every entry. Opt out explicitly via **Settings → Public Alert Message → "Redact public alert message"** (setting key `public_alerts_redact_message` = `0`); existing installs are migrated to the redacting default.

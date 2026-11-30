@@ -117,6 +117,9 @@ final class PushAuthService
             if (!hash_equals($expectedSig, $signedSignature)) {
                 json_response(['error' => 'Invalid request signature'], 403);
             }
+            if (!self::registerReplay((int) $server['id'], $signedSignature)) {
+                json_response(['error' => 'Replayed request'], 409);
+            }
             $agentTs = $requestTs;
         }
 
@@ -138,6 +141,34 @@ final class PushAuthService
             'agent_ts' => $agentTs,
             'data' => $data,
         ];
+    }
+
+    /**
+     * Record a signed request so its signature cannot be used a second time.
+     *
+     * Returns false when the signature was already seen (duplicate key) or
+     * when the write fails for any other reason. A failure is treated as a
+     * replay (fail closed): if freshness cannot be proven, refuse the request.
+     */
+    public static function registerReplay(int $serverId, string $signature): bool
+    {
+        try {
+            $stmt = db()->prepare(
+                'INSERT INTO push_replay (server_id, signature_hash, expires_at)
+                 VALUES (:server_id, :signature_hash, NOW() + INTERVAL 120 SECOND)'
+            );
+            $stmt->execute([
+                ':server_id' => $serverId,
+                ':signature_hash' => hash('sha256', $signature),
+            ]);
+            return true;
+        } catch (Throwable $e) {
+            if ($e instanceof \PDOException && ($e->errorInfo[1] ?? 0) === 1062) {
+                return false;
+            }
+            error_log('push replay registration failed server_id=' . $serverId . ' error=' . $e->getMessage());
+            return false;
+        }
     }
 
     public static function ipMatchesCidr(string $ip, string $cidr): bool

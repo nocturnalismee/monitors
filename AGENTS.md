@@ -43,7 +43,7 @@ Versi ini adalah restrukturisasi monitors. JANGAN ubah root legacy `D:\php-serve
 - `servers.latest_metric_id` optimization column, token hash `token_hash CHAR(64)`, settings terenkripsi `ENC:` prefix dengan `APP_KEY`.
 
 ## API auth
-- Push: header `X-Server-Token` (64-char hex). Optional signing HMAC-SHA256: `X-Server-Timestamp` + `X-Server-Signature` (`sha256(timestamp.payload)`).
+- Push: header `X-Server-Token` (64-char hex). Optional signing HMAC-SHA256: `X-Server-Timestamp` + `X-Server-Signature` (`sha256(timestamp.payload)`). Setiap percobaan push harus memakai timestamp/signature baru; signature yang dipakai ulang ditolak `409 Replayed request`.
 
 ## Workers (cron)
 ```

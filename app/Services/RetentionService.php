@@ -377,6 +377,39 @@ final class RetentionService
         return $totalDeleted;
     }
 
+    /**
+     * Drop replay-protection signatures whose window has long passed.
+     * Signatures live for 120 seconds; an hour of slack keeps clock skew
+     * from rejecting a request whose row was already cleaned up.
+     */
+    public static function purge_push_replay(int $keepHours = 1, int $batchSize = 5000): int
+    {
+        if (!self::retention_table_exists('push_replay')) {
+            return 0;
+        }
+        $batchSize = max(1, min(5000, $batchSize));
+        $keepHours = max(1, $keepHours);
+        $totalDeleted = 0;
+
+        do {
+            $stmt = db()->prepare(
+                'DELETE FROM `push_replay`
+                  WHERE `expires_at` < NOW() - INTERVAL :hours HOUR
+                  LIMIT ' . $batchSize
+            );
+            $stmt->bindValue(':hours', $keepHours, \PDO::PARAM_INT);
+            $stmt->execute();
+            $rowsDeleted = $stmt->rowCount();
+            $totalDeleted += $rowsDeleted;
+
+            if ($rowsDeleted > 0) {
+                usleep(50000);
+            }
+        } while ($rowsDeleted >= $batchSize);
+
+        return $totalDeleted;
+    }
+
     public static function purge_dead_delivery_queue(string $cutoff, int $batchSize = 5000): int
     {
         if (!self::retention_table_exists('alert_delivery_queue')) {
@@ -511,6 +544,7 @@ final class RetentionService
         $ipRepChecks = self::purge_ip_reputation_checks($cutoff);
         $deadQueue = self::purge_dead_delivery_queue($cutoff);
         $ingestDedup = self::purge_ingest_dedup();
+        $purgeReplay = self::purge_push_replay();
 
         $result = [
             'cutoff_at' => $cutoff,
@@ -529,6 +563,7 @@ final class RetentionService
             'ip_rep_checks_deleted' => $ipRepChecks,
             'dead_queue_deleted' => $deadQueue,
             'ingest_dedup_deleted' => $ingestDedup,
+            'push_replay_deleted' => $purgeReplay,
         ];
 
         monitors_log_info('Core retention cleanup complete', 'retention', $result);
