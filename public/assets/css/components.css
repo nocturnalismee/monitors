@@ -4472,7 +4472,7 @@ body.sidebar-collapsed .sidebar-section-title .sidebar-label {
     right: 0;
     z-index: 2;
     background: var(--sv-surface);
-    box-shadow: -10px 0 14px -14px rgba(2, 6, 23, 0.75);
+    box-shadow: inset 1px 0 0 var(--sv-stroke-soft);
   }
 
   .dashboard-summary-table thead th:last-child {
