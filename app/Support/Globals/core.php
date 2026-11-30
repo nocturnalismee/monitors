@@ -200,39 +200,32 @@ function serverStatusFromLastSeen(?string $lastSeen, bool $isActive = true, ?int
 
 function get_client_ip(): string
 {
-    $remoteAddr = (string) ($_SERVER['REMOTE_ADDR'] ?? '0.0.0.0');
-    $remoteValid = filter_var($remoteAddr, FILTER_VALIDATE_IP) !== false ? $remoteAddr : '0.0.0.0';
+    $remoteAddr = trim((string) ($_SERVER['REMOTE_ADDR'] ?? ''));
 
-    $trustedCsv = (string)env('TRUSTED_PROXIES', '127.0.0.1,::1');
-    $trusted = \App\Services\Security\ProxyTrustService::parseTrustedProxies($trustedCsv);
-    if (!\App\Services\Security\ProxyTrustService::isTrustedProxy($_SERVER['REMOTE_ADDR'] ?? '', $trusted)) {
-        return $remoteValid;
-    }
-
-    $candidates = [];
-    $cfConnectingIp = (string) ($_SERVER['HTTP_CF_CONNECTING_IP'] ?? '');
-    if ($cfConnectingIp !== '') {
-        $candidates[] = $cfConnectingIp;
-    }
-
-    $xRealIp = (string) ($_SERVER['HTTP_X_REAL_IP'] ?? '');
-    if ($xRealIp !== '') {
-        $candidates[] = $xRealIp;
+    // Explicit opt-out: never read forwarding headers, always REMOTE_ADDR.
+    $trustHeaders = strtolower(trim((string) env('TRUST_PROXY_HEADERS', '1')));
+    if ($trustHeaders === '0' || $trustHeaders === 'false' || $trustHeaders === 'off' || $trustHeaders === 'no') {
+        return filter_var($remoteAddr, FILTER_VALIDATE_IP) !== false ? $remoteAddr : '0.0.0.0';
     }
 
     $xForwardedFor = (string) ($_SERVER['HTTP_X_FORWARDED_FOR'] ?? '');
-    if ($xForwardedFor !== '') {
-        $parts = explode(',', $xForwardedFor);
-        $candidates[] = trim($parts[0]);
-    }
+    $forwardedFor = trim($xForwardedFor) === '' ? [] : explode(',', $xForwardedFor);
 
-    foreach ($candidates as $candidate) {
-        if (filter_var($candidate, FILTER_VALIDATE_IP) !== false) {
-            return $candidate;
+    // X-Real-IP is only a fallback for nginx installs that set `proxy_set_header X-Real-IP $remote_addr;`
+    // without X-Forwarded-For. When XFF is present it is authoritative and X-Real-IP is ignored *entirely*:
+    // an edge that forwards XFF but does not overwrite X-Real-IP would otherwise let a client-supplied
+    // `X-Real-IP: 9.9.9.9` sit at the right-most position and win the untrusted-hop scan. The service keeps
+    // all parsing/trust logic; this branch only decides whether the fallback candidate is offered.
+    if ($forwardedFor === []) {
+        $xRealIp = trim((string) ($_SERVER['HTTP_X_REAL_IP'] ?? ''));
+        if ($xRealIp !== '') {
+            $forwardedFor[] = $xRealIp;
         }
     }
 
-    return $remoteValid;
+    $cfConnectingIp = (string) ($_SERVER['HTTP_CF_CONNECTING_IP'] ?? '');
+
+    return \App\Services\Security\ProxyTrustService::clientIp($remoteAddr, $forwardedFor, $cfConnectingIp);
 }
 
 function json_response(array $payload, int $statusCode = 200): never

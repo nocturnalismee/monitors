@@ -40,16 +40,51 @@ final class ProxyTrustService {
     }
     return true;
   }
+  /**
+   * Resolve the client IP from the nearest untrusted proxy hop.
+   *
+   * @param string $remoteAddr Raw REMOTE_ADDR
+   * @param array  $forwardedFor Already-split X-Forwarded-For tokens (left-most first)
+   * @param string|null $cfConnectingIp CF-Connecting-IP header value, if any
+   */
+  public static function clientIp(string $remoteAddr, array $forwardedFor, ?string $cfConnectingIp = null): string {
+    $remote = trim($remoteAddr);
+    $remoteValid = filter_var($remote, FILTER_VALIDATE_IP) !== false ? $remote : '';
+    $trusted = self::parseTrustedProxies((string)env('TRUSTED_PROXIES', '127.0.0.1,::1'));
+    if (!self::isTrustedProxy($remote, $trusted)) {
+      return $remoteValid !== '' ? $remoteValid : '0.0.0.0';
+    }
+    // CF-Connecting-IP is honoured only after the trusted-REMOTE_ADDR gate above: an untrusted peer can
+    // never reach this branch, so a client-supplied CF header is ignored.
+    $cf = trim((string)$cfConnectingIp);
+    if ($cf !== '' && filter_var($cf, FILTER_VALIDATE_IP) !== false) {
+      return $cf;
+    }
+    $valid = [];
+    foreach ($forwardedFor as $token) {
+      $ip = trim((string)$token);
+      if ($ip !== '' && filter_var($ip, FILTER_VALIDATE_IP) !== false) $valid[] = $ip;
+    }
+    for ($i = count($valid) - 1; $i >= 0; $i--) {
+      if (!self::isTrustedProxy($valid[$i], $trusted)) return $valid[$i];
+    }
+    if ($valid !== []) return $valid[0];
+    return $remoteValid !== '' ? $remoteValid : '0.0.0.0';
+  }
   public static function isHttps(array $server, string $trustedCsv): bool {
     $https = !empty($server['HTTPS']) && strtolower((string)$server['HTTPS']) !== 'off' && $server['HTTPS'] !== '0';
     if ($https) return true;
     $trusted = self::parseTrustedProxies($trustedCsv);
     $remote = (string)($server['REMOTE_ADDR'] ?? '');
     if ($trusted === [] || !self::isTrustedProxy($remote, $trusted)) return false;
-    $proto = strtolower(trim((string)($server['HTTP_X_FORWARDED_PROTO'] ?? '')));
-    if ($proto === '') return false;
-    foreach (explode(',', $proto) as $tok) {
-      if (trim($tok) === 'https') return true;
+    $proto = strtolower((string)($server['HTTP_X_FORWARDED_PROTO'] ?? ''));
+    if (trim($proto) === '') return false;
+    $tokens = explode(',', $proto);
+    // Scan from the right (nearest hop) and trust the first real scheme token only.
+    for ($i = count($tokens) - 1; $i >= 0; $i--) {
+      $tok = trim($tokens[$i]);
+      if ($tok === 'https') return true;
+      if ($tok === 'http') return false;
     }
     return false;
   }
