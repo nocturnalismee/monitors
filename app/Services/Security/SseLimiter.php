@@ -14,9 +14,20 @@ namespace App\Services\Security;
  */
 final class SseLimiter
 {
+    public const FAILURE_FULL = 'full';
+    public const FAILURE_UNAVAILABLE = 'unavailable';
+
     private const MIN_SLOTS = 1;
     private const MAX_USER_SLOTS = 16;
     private const MAX_GLOBAL_SLOTS = 200;
+
+    /** Why the most recent acquire() returned null, if it did. */
+    private static ?string $lastFailure = null;
+
+    public static function lastFailure(): ?string
+    {
+        return self::$lastFailure;
+    }
 
     /**
      * Try to reserve a per-user and a global stream slot.
@@ -26,6 +37,8 @@ final class SseLimiter
      */
     public static function acquire(int $userId, int $maxPerUser = 2, int $maxGlobal = 20): ?callable
     {
+        self::$lastFailure = null;
+
         if ($userId <= 0) {
             return null;
         }
@@ -35,6 +48,10 @@ final class SseLimiter
 
         $dir = self::directory();
         if ($dir === null) {
+            // Capacity is unknown, not exhausted: callers must not tell the
+            // client to retry in 30s as if a slot would free up.
+            error_log('SSE limiter directory unavailable');
+            self::$lastFailure = self::FAILURE_UNAVAILABLE;
             return null;
         }
 
@@ -46,6 +63,7 @@ final class SseLimiter
             }
         }
         if ($userHandle === null) {
+            self::$lastFailure = self::FAILURE_FULL;
             return null;
         }
 
@@ -58,6 +76,7 @@ final class SseLimiter
         }
         if ($globalHandle === null) {
             self::releaseHandle($userHandle);
+            self::$lastFailure = self::FAILURE_FULL;
             return null;
         }
 

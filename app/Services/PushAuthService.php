@@ -122,7 +122,15 @@ final class PushAuthService
             if (!hash_equals($expectedSig, $signedSignature)) {
                 json_response(['error' => 'Invalid request signature'], 403);
             }
-            if (!self::registerReplay((int) $server['id'], $signedSignature)) {
+            try {
+                $replayed = !self::registerReplay((int) $server['id'], $signedSignature);
+            } catch (RuntimeException $e) {
+                if ($e->getCode() === 503) {
+                    json_response(['error' => 'Push replay protection is unavailable; run php migrate.php'], 503);
+                }
+                throw $e;
+            }
+            if ($replayed) {
                 json_response(['error' => 'Replayed request'], 409);
             }
             $agentTs = $requestTs;
@@ -177,6 +185,13 @@ final class PushAuthService
      * Returns false when the signature was already seen (duplicate key) or
      * when the write fails for any other reason. A failure is treated as a
      * replay (fail closed): if freshness cannot be proven, refuse the request.
+     *
+     * A missing `push_replay` table is the one failure that is not a replay:
+     * upgraded code served before `php migrate.php` cannot dedup at all, so
+     * tell the operator (and the agent) to finish the upgrade instead of
+     * returning a misleading 409.
+     *
+     * @throws RuntimeException 503 when push_replay is missing (migrations pending)
      */
     public static function registerReplay(int $serverId, string $signature): bool
     {
@@ -191,8 +206,18 @@ final class PushAuthService
             ]);
             return true;
         } catch (Throwable $e) {
-            if ($e instanceof \PDOException && ($e->errorInfo[1] ?? 0) === 1062) {
-                return false;
+            if ($e instanceof \PDOException) {
+                $errno = (int) ($e->errorInfo[1] ?? 0);
+                if ($errno === 1062) {
+                    return false;
+                }
+                if ($errno === 1146) {
+                    error_log('push replay registration failed server_id=' . $serverId . ' error=' . $e->getMessage());
+                    throw new RuntimeException(
+                        'Push replay protection is unavailable; run php migrate.php',
+                        503
+                    );
+                }
             }
             error_log('push replay registration failed server_id=' . $serverId . ' error=' . $e->getMessage());
             return false;

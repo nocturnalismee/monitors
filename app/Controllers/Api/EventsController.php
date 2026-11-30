@@ -29,6 +29,11 @@ final class EventsController
 
         $release = SseLimiter::acquire((int) $user['id']);
         if ($release === null) {
+            // Unavailable capacity is not something a retry can fix: no
+            // Retry-After, and a 503 instead of a "too many streams" 429.
+            if (SseLimiter::lastFailure() === SseLimiter::FAILURE_UNAVAILABLE) {
+                json_response(['error' => 'Live stream limiter unavailable'], 503);
+            }
             header('Retry-After: 30');
             json_response(['error' => 'Too many concurrent live streams'], 429);
         }

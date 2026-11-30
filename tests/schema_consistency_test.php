@@ -160,4 +160,34 @@ assertTrue(
     'schema.sql must include rollup_state.last_recorded_at NOT NULL'
 );
 
+// Migration parity: 20261128_push_replay.sql
+assertTrue(
+    str_contains($schemaSql, 'create table if not exists push_replay'),
+    'schema.sql must include push_replay table for signature replay protection'
+);
+assertTrue(
+    str_contains($schemaSql, 'primary key (server_id, signature_hash)'),
+    'schema.sql must include push_replay primary key (server_id, signature_hash)'
+);
+assertTrue(
+    str_contains($schemaSql, 'index idx_push_replay_expires (expires_at)'),
+    'schema.sql must include push_replay.idx_push_replay_expires'
+);
+
+// Migration parity: 20261128_latest_metric_recorded_at.sql
+assertTrue(
+    str_contains($schemaSql, 'latest_metric_recorded_at datetime default null'),
+    'schema.sql must include servers.latest_metric_recorded_at column'
+);
+
+// Migration parity: 20261128_alert_queue_terminal.sql
+assertTrue(
+    str_contains($schemaSql, 'failed_at datetime null'),
+    'schema.sql must include alert_delivery_queue.failed_at column'
+);
+assertTrue(
+    str_contains($schemaSql, 'index idx_alert_queue_terminal (failed_at, delivered_at, available_at)'),
+    'schema.sql must include alert_delivery_queue.idx_alert_queue_terminal'
+);
+
 echo "schema_consistency_test passed\n";

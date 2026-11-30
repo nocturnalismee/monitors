@@ -168,6 +168,9 @@ final class PushController
             json_response(['error' => 'Invalid X-Sample-Id'], 400);
         } catch (Throwable $e) {
             error_log('push.php metrics insert failed server_id=' . $serverId . ' error=' . $e->getMessage());
+            if ($e instanceof \PDOException && (int) ($e->errorInfo[1] ?? 0) === 1146) {
+                json_response(['error' => 'Database schema is out of date; run php migrate.php'], 503);
+            }
             json_response(['error' => 'Failed to persist metrics'], 500);
         }
 

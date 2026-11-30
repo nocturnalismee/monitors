@@ -50,6 +50,10 @@ try {
     // 2. Per-user cap reached.
     $a3 = SseLimiter::acquire($userA, 2, 20);
     assert_sse($a3 === null, 'third concurrent acquire for user A must be rejected');
+    assert_sse(
+        SseLimiter::lastFailure() === SseLimiter::FAILURE_FULL,
+        'exhausted per-user slots must report FAILURE_FULL (not unavailable)'
+    );
 
     // 3. Releasing both frees the user slots again.
     $a1();
@@ -59,6 +63,7 @@ try {
 
     $a4 = SseLimiter::acquire($userA, 2, 20);
     assert_sse(is_callable($a4), 'acquire after release must succeed again');
+    assert_sse(SseLimiter::lastFailure() === null, 'successful acquire clears the failure reason');
     $releases[] = $a4;
     $a4();
 
@@ -69,6 +74,10 @@ try {
 
     $gb = SseLimiter::acquire($userB, 1, 1);
     assert_sse($gb === null, 'user B must be rejected while the global cap is reached');
+    assert_sse(
+        SseLimiter::lastFailure() === SseLimiter::FAILURE_FULL,
+        'exhausted global slots must report FAILURE_FULL (not unavailable)'
+    );
 
     $ga();
     $gb = SseLimiter::acquire($userB, 1, 1);

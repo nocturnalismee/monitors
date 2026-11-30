@@ -6,7 +6,9 @@ require_once __DIR__ . '/../../config/bootstrap.php';
 function test_db_guard(): void
 {
     $name = DB_NAME;
-    if (preg_match('/(^|_)test($|_)/i', $name) !== 1) {
+    $override = getenv('MONITORS_TEST_DB_NAME');
+    $expected = is_string($override) && $override !== '' ? $override : 'monitors_test';
+    if ($name !== $expected) {
         fwrite(STDERR, "REFUSE: DB_NAME={$name} is not a test database\n");
         exit(1);
     }

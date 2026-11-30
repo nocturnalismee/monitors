@@ -399,6 +399,46 @@ function verifyFreshInstallSchema(PDO $pdo): array
             $stmt->execute();
             return ((int) $stmt->fetchColumn()) > 0;
         },
+        'servers.latest_metric_recorded_at column' => static function (PDO $db): bool {
+            $stmt = $db->prepare(
+                "SELECT COUNT(*) FROM information_schema.columns
+                WHERE table_schema = DATABASE() AND table_name = 'servers' AND column_name = 'latest_metric_recorded_at'"
+            );
+            $stmt->execute();
+            return ((int) $stmt->fetchColumn()) > 0;
+        },
+        'ingest_dedup table' => static function (PDO $db): bool {
+            $stmt = $db->prepare(
+                "SELECT COUNT(*) FROM information_schema.tables
+                WHERE table_schema = DATABASE() AND table_name = 'ingest_dedup'"
+            );
+            $stmt->execute();
+            return ((int) $stmt->fetchColumn()) > 0;
+        },
+        'push_replay table' => static function (PDO $db): bool {
+            $stmt = $db->prepare(
+                "SELECT COUNT(*) FROM information_schema.tables
+                WHERE table_schema = DATABASE() AND table_name = 'push_replay'"
+            );
+            $stmt->execute();
+            return ((int) $stmt->fetchColumn()) > 0;
+        },
+        'rollup_state table' => static function (PDO $db): bool {
+            $stmt = $db->prepare(
+                "SELECT COUNT(*) FROM information_schema.tables
+                WHERE table_schema = DATABASE() AND table_name = 'rollup_state'"
+            );
+            $stmt->execute();
+            return ((int) $stmt->fetchColumn()) > 0;
+        },
+        'alert_delivery_queue.failed_at column' => static function (PDO $db): bool {
+            $stmt = $db->prepare(
+                "SELECT COUNT(*) FROM information_schema.columns
+                WHERE table_schema = DATABASE() AND table_name = 'alert_delivery_queue' AND column_name = 'failed_at'"
+            );
+            $stmt->execute();
+            return ((int) $stmt->fetchColumn()) > 0;
+        },
         'metrics pmin partition' => static function (PDO $db): bool {
             $stmt = $db->prepare(
                 "SELECT COUNT(*) FROM information_schema.partitions

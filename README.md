@@ -174,6 +174,13 @@ Then open `http://localhost:8010/install.php` (Database host: `db`, port: `3306`
    mysql -u your_db_user -p monitors < database/seed.sql
    php migrate.php
    ```
+   > **Upgrade order matters.** Run `php migrate.php` *before* serving the
+   > upgraded code. Without the new tables, signed pushes fail closed with
+   > `503 Push replay protection is unavailable; run php migrate.php`, and
+   > `X-Sample-Id` deduplication is unavailable (a pending-schema metric
+   > write also returns `503`). Retries must always send a fresh
+   > `X-Server-Timestamp` and signature: identical headers are rejected with
+   > `409 Replayed request` before `X-Sample-Id` dedup can help.
 4. Create the first administrator. No default credentials ship with the app, and
    `database/seed.sql` contains sample servers only. Provision an admin with a
    password of at least 12 characters:
