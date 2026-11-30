@@ -135,10 +135,19 @@ final class RetentionService
      * Returns true only when an actual reclaim happened. Refuses when:
      * - `metrics` is not partitioned or has no `pmin`;
      * - $cutoff is not a valid 'Y-m-d H:i:s' timestamp;
-     * - the 300s rollup watermark is missing or older than $cutoff (raw rows
-     *   below the cutoff are not guaranteed to exist in metrics_history yet);
+     * - the 300s rollup watermark is missing (nothing is known to be rolled
+     *   up yet);
      * - any server displays a metric older than $cutoff;
-     * - pmin holds no row below $cutoff (nothing to reclaim, no DDL).
+     * - pmin holds no row below the effective cutoff (nothing to reclaim, no
+     *   DDL).
+     *
+     * The effective cutoff is clamped to the 300s waterfall: raw rows below the
+     * watermark are guaranteed to exist in metrics_history, rows between the
+     * watermark and $cutoff are not yet rolled up and must survive. Clamping
+     * (rather than refusing on `watermark < cutoff`) is required because the
+     * documented cron order makes the watermark exactly one hour older than
+     * the cleanup cutoff: rollup at 02:00 records `now - metrics_raw_hours`,
+     * cleanup at 03:00 computes `now - metrics_raw_hours`.
      *
      * Partition DDL is the exact, verified shape from the Task 6 spike: a
      * date-only pmin bound (fresh install: < '2026-08-01') is reopened as
@@ -172,9 +181,6 @@ final class RetentionService
             return false;
         }
         $cutoffLiteral = $parsed->format('Y-m-d H:i:s');
-        // Splits land on the cutoff date so pmin and the scratch partition can
-        // never share a calendar day (MySQL would call them overlapping).
-        $cutoffDate = $parsed->format('Y-m-d');
 
         if (!self::table_is_partitioned($safeTable)) {
             return false;
@@ -211,9 +217,34 @@ final class RetentionService
             'SELECT last_recorded_at AS w FROM rollup_state WHERE bucket_seconds = 300'
         );
         $watermark = $watermarkRow['w'] ?? null;
-        if ($watermark === null || (string) $watermark < $cutoffLiteral) {
+        if ($watermark === null) {
             return false;
         }
+
+        // Never reclaim past what the 300s rollup has covered. With the shipped
+        // cron order the watermark is one hour behind the cleanup cutoff, so
+        // clamping keeps P1-5 alive; rows newer than the watermark stay raw
+        // (they are not in metrics_history yet). A malformed watermark must not
+        // widen the window, so it falls back to the caller's cutoff.
+        $effectiveCutoff = $cutoffLiteral;
+        $watermarkLiteral = (string) $watermark;
+        if ($watermarkLiteral < $cutoffLiteral) {
+            $parsedWatermark = \DateTimeImmutable::createFromFormat('Y-m-d H:i:s', $watermarkLiteral);
+            if (
+                $parsedWatermark !== false
+                && $parsedWatermark->format('Y-m-d H:i:s') === $watermarkLiteral
+            ) {
+                $effectiveCutoff = $watermarkLiteral;
+            }
+        }
+
+        // Splits land on the effective cutoff date so pmin and the scratch
+        // partition can never share a calendar day (MySQL would call them
+        // overlapping).
+        $effectiveParsed = \DateTimeImmutable::createFromFormat('Y-m-d H:i:s', $effectiveCutoff);
+        $cutoffDate = $effectiveParsed !== false
+            ? $effectiveParsed->format('Y-m-d')
+            : substr($effectiveCutoff, 0, 10);
 
         // MIN, not MAX: a single server still displaying an older metric must
         // keep its row. latest_metric_recorded_at is authoritative because
@@ -230,21 +261,34 @@ final class RetentionService
             return false;
         }
 
-        // Nothing below the cutoff in pmin -> no DDL, not a reclaim. Also
-        // stops repeated REORGANIZE/DROP cycles on an already-swept pmin.
+        // Nothing below the effective cutoff in pmin -> no DDL, not a reclaim.
+        // Also stops repeated REORGANIZE/DROP cycles on an already-swept pmin.
         $oldRow = db_one(
             "SELECT 1 AS x FROM `{$safeTable}` PARTITION (pmin) WHERE recorded_at < :cutoff LIMIT 1",
-            [':cutoff' => $cutoffLiteral]
+            [':cutoff' => $effectiveCutoff]
         );
         if ($oldRow === null) {
             return false;
         }
 
-        if ($reopenedBound <= $cutoffLiteral) {
+        if ($reopenedBound <= $effectiveCutoff) {
             // Every row in pmin is older than the cutoff. TRUNCATE keeps the
             // partition definition so late/backfilled samples still land.
             db_exec("ALTER TABLE `{$safeTable}` TRUNCATE PARTITION pmin");
             return true;
+        }
+
+        // A previous run may have died between REORGANIZE and DROP, leaving the
+        // scratch partition behind (the same name would make REORGANIZE fail).
+        // Drop it first so retries are idempotent.
+        $leftoverRow = db_one(
+            "SELECT 1 AS x
+             FROM information_schema.PARTITIONS
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '{$safeTable}'
+               AND PARTITION_NAME = 'pmin_reclaim'"
+        );
+        if ($leftoverRow !== null) {
+            db_exec("ALTER TABLE `{$safeTable}` DROP PARTITION pmin_reclaim");
         }
 
         // The cutoff falls inside pmin: split it off and drop only the old half.
@@ -510,7 +554,15 @@ final class RetentionService
         if (self::metrics_is_partitioned()) {
             // Reclaim pmin only when rollup has covered the cutoff; a refusal
             // must not stop the daily partition drop below.
-            $metricsPminReclaimed = self::reclaimPminPartition($metricsCutoff);
+            try {
+                $metricsPminReclaimed = self::reclaimPminPartition($metricsCutoff);
+            } catch (Throwable $e) {
+                // Partition DDL can fail (lock wait, crash between REORGANIZE
+                // and DROP, ...). A reclaim failure must never suppress the
+                // partition drop below.
+                monitors_log_error('pmin reclaim failed: ' . $e->getMessage(), 'retention');
+                $metricsPminReclaimed = false;
+            }
             $metrics = self::retention_drop_metrics_partitions($metricsCutoff);
         } else {
             $metrics = self::retention_batch_delete('metrics', 'recorded_at', $metricsCutoff);

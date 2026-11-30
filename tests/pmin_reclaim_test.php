@@ -150,13 +150,16 @@ try {
     expect($reclaim($spike, $cutoff) === false, 'empty rollup watermark blocks reclaim');
     expect($inPmin($oldId), 'old sample survives when the watermark is missing');
 
-    // 2. Watermark older than the cutoff -> rollup has not covered it yet.
-    $setWatermark((new DateTimeImmutable($cutoff))->modify('-1 hour')->format('Y-m-d H:i:s'));
-    expect($reclaim($spike, $cutoff) === false, 'stale 300s watermark blocks reclaim');
-    expect($inPmin($oldId), 'old sample survives when the watermark is stale');
+    // 2. Watermark older than every pmin row -> nothing is known to be rolled
+    // up, so there is nothing to reclaim even though pmin holds rows below the
+    // cutoff. (A watermark merely older than the cutoff lowers the effective
+    // cutoff instead of blocking; see case 6b.)
+    $setWatermark('2026-06-01 00:00:00');
+    expect($reclaim($spike, $cutoff) === false, 'watermark older than every pmin row reclaims nothing');
+    expect($inPmin($oldId), 'old sample survives when nothing is below the watermark');
 
     // 2b. Only the 300s level gates raw metrics: an up-to-date 3600 row must
-    // not unlock the reclaim while 300 is still stale.
+    // not widen the 300s clamp.
     $pdo->prepare('INSERT INTO rollup_state (bucket_seconds, last_recorded_at) VALUES (3600, :c)')
         ->execute([':c' => $cutoff]);
     expect($reclaim($spike, $cutoff) === false, '3600 watermark alone does not unlock reclaim');
@@ -210,6 +213,46 @@ try {
 
     // 6. Never partitioned -> no DDL, whatever the cutoff.
     expect($reclaim('servers', $lateCutoff) === false, 'unpartitioned table is refused');
+
+    // 6b. Shipped cron timing: rollup at 02:00 records `now -
+    // metrics_raw_hours` and cleanup at 03:00 computes `now -
+    // metrics_raw_hours`, so the 300s watermark is always exactly one hour
+    // older than the metrics cutoff. The reclaim must clamp to the watermark
+    // (the old row below it is already in metrics_history) instead of
+    // refusing forever.
+    $timingId = $insertSpike($oldAt);
+    expect($inPmin($timingId), 'shipped-timing old sample landed in pmin');
+    $setWatermark(date('Y-m-d H:i:s', strtotime($cutoff . ' - 1 hour')));
+    expect($reclaim($spike, $cutoff) === true, 'watermark one hour behind the cutoff still reclaims');
+    expect(!$inPmin($timingId), 'shipped-timing sample below the watermark was reclaimed');
+
+    // 6c. A run that died between REORGANIZE and DROP leaves `pmin_reclaim`
+    // behind. The retry must drop the leftover (a second REORGANIZE would
+    // collide on the name) and still reclaim.
+    $setWatermark($cutoff);
+    $leftoverId = $insertSpike($oldAt);
+    $pdo->exec(
+        "ALTER TABLE `{$spike}` REORGANIZE PARTITION pmin INTO (
+            PARTITION pmin_reclaim VALUES LESS THAN ('2026-07-14'),
+            PARTITION pmin VALUES LESS THAN ('{$pminReopenedBound}')
+        )"
+    );
+    expect(!$inPmin($leftoverId), 'failed-run leftover sample sits in the scratch partition');
+    $pendingId = $insertSpike('2026-07-14 12:00:00');
+    expect($inPmin($pendingId), 'retry sample landed in pmin next to the leftover');
+    expect($reclaim($spike, $cutoff) === true, 'leftover scratch partition from a failed run is recovered');
+    expect(
+        db_one("SELECT 1 AS x FROM `{$spike}` WHERE id IN (:a, :b)", [':a' => $leftoverId, ':b' => $pendingId]) === null,
+        'both the leftover and the retried old samples were reclaimed'
+    );
+    expect(
+        db_one(
+            "SELECT 1 AS x FROM information_schema.PARTITIONS
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :t AND PARTITION_NAME = 'pmin_reclaim'",
+            [':t' => $spike]
+        ) === null,
+        'no scratch partition remains after the retry'
+    );
 
     // 7. Production entry point stays pinned to `metrics`: same gates, and a
     // real reclaim on it is refused here because the 300s watermark is empty.
