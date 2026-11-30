@@ -63,7 +63,7 @@
             </form>
         </div>
 
-        <div class="table-responsive table-shell" data-ui-table>
+        <div class="table-responsive table-shell stack-mobile" data-ui-table>
             <table class="table monitors-table mb-0">
                 <thead>
                 <tr>
@@ -79,7 +79,7 @@
                 </thead>
                 <tbody>
                 <?php if (empty($rows)): ?>
-                    <tr><td colspan="8" class="table-empty">
+                    <tr class="stack-empty"><td colspan="8" class="table-empty">
                         <div class="table-empty-inner">
                             <span>No IP reputation targets found.</span>
                             <?php if ($canManage): ?>
@@ -99,21 +99,21 @@
                     $vtMalicious  = isset($providers['virustotal']['malicious']) ? (int) $providers['virustotal']['malicious'] : null;
                     ?>
                     <tr>
-                        <td>
+                        <td class="stack-primary" data-label="IP address">
                             <a href="<?= e(app_url('ip-reputation/' . (int) $row['id'])) ?>" class="fw-semibold text-decoration-none">
                                 <code><?= e((string) $row['ip_address']) ?></code>
                             </a>
                         </td>
-                        <td><?= e((string) ($row['label'] ?? '-')) ?></td>
-                        <td>
+                        <td data-label="Label"><?= e((string) ($row['label'] ?? '-')) ?></td>
+                        <td data-label="Server">
                             <?php if (!empty($row['server_name'])): ?>
-                                <span><i class="ti ti-server me-1"></i><?= e((string) $row['server_name']) ?></span>
+                                <span><i class="ti ti-server me-1" aria-hidden="true"></i><?= e((string) $row['server_name']) ?></span>
                             <?php else: ?>
                                 <span class="text-secondary">—</span>
                             <?php endif; ?>
                         </td>
-                        <td><span class="badge <?= e(ip_rep_status_badge_class($status)) ?> text-uppercase"><?= e($status) ?></span></td>
-                        <td>
+                        <td data-label="Status"><span class="badge <?= e(ip_rep_status_badge_class($status)) ?> text-uppercase"><?= e($status) ?></span></td>
+                        <td data-label="Blacklists">
                             <?php if ($status === 'clean' || $status === 'unknown' || $status === 'paused'): ?>
                                 <span class="font-mono text-secondary"><?= e("{$listedCount}/{$totalChecked}") ?></span>
                             <?php else: ?>
@@ -130,7 +130,7 @@
                                 <?php endif; ?>
                             <?php endif; ?>
                         </td>
-                        <td>
+                        <td data-label="Providers">
                             <div class="d-flex flex-wrap gap-1">
                                 <?php if (isset($providers['abuseipdb'])): ?>
                                     <span class="badge <?= $abuseScore > 25 ? 'bg-danger' : 'bg-success' ?> bg-opacity-25 <?= $abuseScore > 25 ? 'text-danger' : 'text-success' ?>" title="AbuseIPDB score: <?= e((string) $abuseScore) ?>">
@@ -152,8 +152,8 @@
                                 <?php endif; ?>
                             </div>
                         </td>
-                        <td><small class="text-secondary"><?= e((string) ($row['last_checked_at'] ?? '-')) ?></small></td>
-                        <td class="text-end">
+                        <td data-label="Last check"><small class="text-secondary"><?= e((string) ($row['last_checked_at'] ?? '-')) ?></small></td>
+                        <td class="text-end" data-label="Actions">
                             <div class="d-flex gap-1 justify-content-end flex-wrap">
                                 <a class="btn btn-sm btn-soft" href="<?= e(app_url('ip-reputation/' . (int) $row['id'])) ?>">Details</a>
                                 <?php if ($canManage): ?>

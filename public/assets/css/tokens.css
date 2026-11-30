@@ -5,6 +5,7 @@
   --sv-font-mono:
     "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
     "Liberation Mono", "Courier New", monospace;
+  --sv-font-display: "Newsreader", Georgia, "Times New Roman", serif;
   --sv-bg: #141414;
   --sv-surface: #1b1b1b;
   --sv-surface-2: #232323;
@@ -14,10 +15,13 @@
   --sv-muted: #9a9a9a;
   --sv-accent: #2dd4bf;
   --sv-accent-fill: #0f766e;
+  --sv-brand: #22c55e;
   --sv-success: #3fa968;
   --sv-warning: #d99a2b;
   --sv-danger: #e06060;
   --sv-info: #38bdf8;
+  --sv-on-info: #08110f;
+  --sv-on-warning: #08110f;
   --sv-chart-1: var(--sv-accent);
   --sv-chart-2: var(--sv-warning);
   --sv-chart-3: var(--sv-danger);
@@ -57,10 +61,13 @@
   --sv-muted: #475569;
   --sv-accent: #0369a1;
   --sv-accent-fill: #0369a1;
+  --sv-brand: #16a34a;
   --sv-success: #15803d;
   --sv-warning: #92400e;
   --sv-danger: #b91c1c;
   --sv-info: var(--sv-accent);
+  --sv-on-info: #ffffff;
+  --sv-on-warning: #ffffff;
   --sv-chart-1: var(--sv-accent);
   --sv-chart-2: var(--sv-warning);
   --sv-chart-3: var(--sv-danger);

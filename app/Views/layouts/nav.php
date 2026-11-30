@@ -30,9 +30,9 @@ if ($brandingLogoRaw !== '') {
             <?php if ($brandingLogoUrl !== ''): ?>
                 <img class="monitors-brand-logo" src="<?= e($brandingLogoUrl) ?>" alt="<?= e(APP_NAME) ?> logo">
         <?php else: ?>
-            <i class="ti ti-server text-cyan"></i>
+            <i class="ti ti-server brand-mark" aria-hidden="true"></i>
             <?php endif; ?>
-            <span class="sidebar-label"><?= e(APP_NAME) ?></span>
+            <span class="sidebar-label brand-name"><?= e(APP_NAME) ?></span>
         </a>
         <button
             type="button"
@@ -116,9 +116,9 @@ if ($brandingLogoRaw !== '') {
         <?php if ($brandingLogoUrl !== ''): ?>
             <img class="monitors-brand-logo" src="<?= e($brandingLogoUrl) ?>" alt="">
         <?php else: ?>
-            <i class="ti ti-server text-cyan" aria-hidden="true"></i>
+            <i class="ti ti-server brand-mark" aria-hidden="true"></i>
         <?php endif; ?>
-        <span><?= e(APP_NAME) ?></span>
+        <span class="brand-name"><?= e(APP_NAME) ?></span>
     </a>
     <button type="button" class="btn btn-soft sidebar-mobile-toggle" data-sidebar-toggle-mobile aria-expanded="false" aria-controls="monitorsSidebar">
         <i class="ti ti-layout-sidebar" aria-hidden="true"></i><span class="sidebar-mobile-toggle-text">Menu</span>

@@ -92,7 +92,7 @@ html,
   align-items: center;
   gap: 0.35rem;
   color: var(--sv-success);
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   white-space: nowrap;
 }
 
@@ -333,7 +333,7 @@ code {
 .auth-kicker {
   margin: 0 0 0.6rem;
   color: var(--sv-muted);
-  font-size: 0.68rem;
+  font-size: 0.75rem;
   font-weight: 700;
   letter-spacing: 0.14em;
 }
@@ -764,9 +764,11 @@ body.sidebar-collapsed .sidebar-section-title::after {
 
 .page-title {
   margin: 0;
-  font-size: 1.28rem;
-  font-weight: 650;
-  letter-spacing: 0.01em;
+  font-family: var(--sv-font-display);
+  font-size: 1.6rem;
+  font-weight: 500;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
 }
 
 .page-subtitle {
@@ -798,7 +800,7 @@ body.sidebar-collapsed .sidebar-section-title::after {
 }
 
 .server-meta-key {
-  font-size: 0.61rem;
+  font-size: 0.75rem;
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: color-mix(in srgb, var(--sv-muted) 90%, transparent);
@@ -1327,6 +1329,30 @@ th.is-sorted .sort-icon {
   border-color: var(--sv-accent);
   color: var(--sv-text);
   background: color-mix(in srgb, var(--sv-accent) 14%, transparent);
+}
+
+/* Bootstrap outline colours fall below 4.5:1 on light surfaces; bind them to
+   the theme tokens so Edit/Pause actions stay readable in both themes. */
+.btn-outline-info {
+  --bs-btn-color: var(--sv-info);
+  --bs-btn-border-color: color-mix(in srgb, var(--sv-info) 65%, transparent);
+  --bs-btn-hover-color: var(--sv-on-info);
+  --bs-btn-hover-bg: var(--sv-info);
+  --bs-btn-hover-border-color: var(--sv-info);
+  --bs-btn-active-color: var(--sv-on-info);
+  --bs-btn-active-bg: var(--sv-info);
+  --bs-btn-active-border-color: var(--sv-info);
+}
+
+.btn-outline-warning {
+  --bs-btn-color: var(--sv-warning);
+  --bs-btn-border-color: color-mix(in srgb, var(--sv-warning) 65%, transparent);
+  --bs-btn-hover-color: var(--sv-on-warning);
+  --bs-btn-hover-bg: var(--sv-warning);
+  --bs-btn-hover-border-color: var(--sv-warning);
+  --bs-btn-active-color: var(--sv-on-warning);
+  --bs-btn-active-bg: var(--sv-warning);
+  --bs-btn-active-border-color: var(--sv-warning);
 }
 
 .code-block {
@@ -1901,7 +1927,7 @@ body:has(.admin-page) {
 .table.monitors-table.public-summary-table th {
   padding: 0.68rem 0.65rem;
   color: color-mix(in srgb, var(--sv-text) 92%, var(--sv-muted));
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   letter-spacing: 0.02em;
 }
 
@@ -2157,7 +2183,7 @@ body:has(.admin-page) {
     flex: 0 0 auto;
     color: var(--sv-muted);
     content: attr(data-label);
-    font-size: 0.7rem;
+    font-size: 0.75rem;
     font-weight: 600;
     letter-spacing: 0.04em;
     text-align: left;
@@ -2262,7 +2288,7 @@ body:has(.admin-page) {
   background: color-mix(in srgb, var(--sv-danger) 18%, transparent);
   color: var(--sv-danger);
   font-family: var(--sv-font-mono);
-  font-size: 0.65rem;
+  font-size: 0.75rem;
   font-weight: 700;
   line-height: 1;
 }
@@ -2287,7 +2313,7 @@ body:has(.admin-page) {
   min-height: 2rem;
   color: var(--sv-muted);
   font-family: var(--sv-font-mono);
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   white-space: nowrap;
 }
 
@@ -2330,7 +2356,7 @@ body:has(.admin-page) {
   background: var(--sv-danger);
   color: #fff;
   font-family: var(--sv-font-mono);
-  font-size: 0.62rem;
+  font-size: 0.75rem;
   font-weight: 800;
   line-height: 1;
 }
@@ -2443,7 +2469,7 @@ body:has(.admin-page) {
 .notification-item-body small {
   color: var(--sv-muted);
   font-family: var(--sv-font-mono);
-  font-size: 0.65rem;
+  font-size: 0.75rem;
 }
 
 .notification-dismiss {
@@ -2473,7 +2499,7 @@ body:has(.admin-page) {
   }
 
   .dashboard-live-status {
-    font-size: 0.65rem;
+    font-size: 0.75rem;
   }
 
   .notification-panel {
@@ -2979,7 +3005,7 @@ body:has(.admin-page) {
     flex: 0 0 auto;
     color: var(--sv-muted);
     content: attr(data-label);
-    font-size: 0.7rem;
+    font-size: 0.75rem;
     font-weight: 600;
     letter-spacing: 0.04em;
     text-align: left;
@@ -3050,7 +3076,7 @@ body:has(.admin-page) {
   gap: 0.35rem;
   text-transform: uppercase;
   letter-spacing: 0.075em;
-  font-size: 0.66rem;
+  font-size: 0.75rem;
   line-height: 1.2;
   color: var(--sv-muted);
   font-weight: 700;
@@ -3161,7 +3187,7 @@ body:has(.admin-page) {
     min-width: 1.25rem;
     padding: 0 0.3rem;
     border-radius: 999px;
-    font-size: 0.65rem;
+    font-size: 0.75rem;
     background: color-mix(in srgb, var(--sv-danger) 18%, transparent);
     color: var(--sv-danger);
     border: 1px solid color-mix(in srgb, var(--sv-danger) 45%, transparent);
@@ -3340,7 +3366,7 @@ body:has(.admin-page) {
 }
 
 .worker-health-cmd {
-  font-size: 0.74rem;
+  font-size: 0.75rem;
   color: var(--sv-muted);
   user-select: all;
 }
@@ -3520,7 +3546,7 @@ body:has(.admin-page) {
 .sidebar-section-title {
   padding: 0.9rem 0.35rem 0.28rem;
   margin: 0;
-  font-size: 0.62rem;
+  font-size: 0.75rem;
   font-weight: 700;
   letter-spacing: 0.09em;
   text-transform: uppercase;
@@ -3822,7 +3848,7 @@ body.sidebar-collapsed .sidebar-section-title .sidebar-label {
   position: fixed;
   top: 50%;
   font-family: var(--sv-font-mono);
-  font-size: 0.62rem;
+  font-size: 0.75rem;
   letter-spacing: 0.22em;
   color: var(--monitors-auth-text-dim);
   text-transform: uppercase;
@@ -3911,7 +3937,7 @@ body.sidebar-collapsed .sidebar-section-title .sidebar-label {
   align-items: center;
   gap: 1.5rem;
   font-family: var(--sv-font-mono);
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   letter-spacing: 0.08em;
   color: var(--monitors-auth-text-muted);
 }
@@ -4055,7 +4081,7 @@ body.sidebar-collapsed .sidebar-section-title .sidebar-label {
   gap: 0.5rem;
   margin-bottom: 0.65rem;
   font-family: var(--sv-font-mono);
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   letter-spacing: 0.16em;
   color: var(--monitors-auth-text-muted);
   text-transform: uppercase;
@@ -4085,7 +4111,7 @@ body.sidebar-collapsed .sidebar-section-title .sidebar-label {
 
 .monitors-auth-label {
   font-family: var(--sv-font-mono);
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   font-weight: 600;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -4165,7 +4191,7 @@ body.sidebar-collapsed .sidebar-section-title .sidebar-label {
   align-items: center;
   justify-content: center;
   font-family: var(--sv-font-mono);
-  font-size: 0.68rem;
+  font-size: 0.75rem;
   font-weight: 600;
   letter-spacing: 0.1em;
   color: var(--monitors-auth-text-muted);
@@ -4233,7 +4259,7 @@ body.sidebar-collapsed .sidebar-section-title .sidebar-label {
   flex-direction: column;
   align-items: flex-end;
   font-family: var(--sv-font-mono);
-  font-size: 0.64rem;
+  font-size: 0.75rem;
   letter-spacing: 0.1em;
   line-height: 1.45;
   text-transform: uppercase;
@@ -4394,7 +4420,7 @@ body.sidebar-collapsed .sidebar-section-title .sidebar-label {
     flex: 0 0 auto;
     color: var(--sv-muted);
     content: attr(data-label);
-    font-size: 0.72rem;
+    font-size: 0.75rem;
     font-weight: 600;
     letter-spacing: 0.04em;
     text-align: left;
@@ -4454,5 +4480,127 @@ body.sidebar-collapsed .sidebar-section-title .sidebar-label {
 @media (pointer: coarse) {
   .dashboard-row-name {
     min-height: 44px;
+  }
+}
+
+/* Brand gateways: login and admin share the same wordmark cues. */
+.brand-mark {
+  color: var(--sv-brand);
+}
+
+.monitors-brand-link .brand-name,
+.mobile-topbar-brand .brand-name {
+  font-family: var(--sv-font-mono);
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* Stacked cards for the inventory tables on phones. */
+@media (max-width: 767.98px) {
+  .table-responsive.stack-mobile {
+    overflow: visible;
+  }
+
+  .stack-mobile table,
+  .stack-mobile tbody,
+  .stack-mobile tr,
+  .stack-mobile td {
+    display: block;
+    width: 100%;
+  }
+
+  .stack-mobile table.monitors-table {
+    min-width: 0;
+  }
+
+  .stack-mobile thead {
+    display: none;
+  }
+
+  .stack-mobile tbody {
+    display: grid;
+    gap: 0.7rem;
+  }
+
+  .stack-mobile tbody tr {
+    position: relative;
+    padding: 0.7rem 0.85rem;
+    border: 1px solid var(--sv-stroke-soft);
+    border-radius: var(--sv-radius-md);
+    background: var(--sv-card-bg);
+  }
+
+  .stack-mobile tbody tr[hidden] {
+    display: none !important;
+  }
+
+  .stack-mobile tbody tr.stack-empty {
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+
+  .stack-mobile td {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.35rem 0.8rem;
+    padding: 0.35rem 0;
+    border: 0;
+    text-align: right;
+    white-space: normal;
+  }
+
+  .stack-mobile td::before {
+    flex: 0 0 auto;
+    color: var(--sv-muted);
+    content: attr(data-label);
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-align: left;
+    text-transform: uppercase;
+  }
+
+  .stack-mobile td.stack-primary {
+    display: block;
+    max-width: none;
+    padding: 0 2.2rem 0.45rem 0;
+    border-bottom: 1px solid var(--sv-stroke-soft);
+    font-size: 0.95rem;
+    font-weight: 600;
+    text-align: left;
+  }
+
+  .stack-mobile td.stack-primary::before,
+  .stack-mobile td.table-empty::before,
+  .stack-mobile td.monitors-checkbox-cell::before {
+    display: none;
+  }
+
+  .stack-mobile td.table-empty {
+    display: block;
+    text-align: center;
+  }
+
+  .stack-mobile td.monitors-checkbox-cell {
+    position: absolute;
+    top: 0.55rem;
+    right: 0.7rem;
+    display: block;
+    width: auto;
+    padding: 0;
+    border: 0;
+  }
+
+  .stack-mobile td.text-end {
+    text-align: right;
+  }
+
+  .stack-mobile .dropdown-menu {
+    min-width: 10rem;
   }
 }

@@ -58,7 +58,7 @@
             </form>
         </div>
         <?php endif; ?>
-        <div class="table-responsive table-shell ping-table-shell ping-table-responsive" data-ui-table>
+        <div class="table-responsive table-shell ping-table-shell ping-table-responsive stack-mobile" data-ui-table>
             <table class="table monitors-table mb-0">
                 <thead>
                 <tr>
@@ -81,7 +81,7 @@
                 </thead>
                 <tbody>
                 <?php if (empty($rows)): ?>
-                    <tr data-server-empty><td colspan="<?= $canManageServers ? 13 : 12 ?>" class="table-empty">
+                    <tr data-server-empty class="stack-empty"><td colspan="<?= $canManageServers ? 13 : 12 ?>" class="table-empty">
                         <div class="table-empty-inner">
                             <span>No servers available yet.</span>
                             <?php if ($canManageServers): ?>
@@ -90,7 +90,7 @@
                         </div>
                     </td></tr>
                 <?php endif; ?>
-                <tr data-server-filter-empty hidden><td colspan="<?= $canManageServers ? 13 : 12 ?>" class="table-empty">
+                <tr data-server-filter-empty class="stack-empty" hidden><td colspan="<?= $canManageServers ? 13 : 12 ?>" class="table-empty">
                     <div class="table-empty-inner">
                         <span>No servers match the current filter.</span>
                         <button type="button" class="btn btn-sm btn-outline-light mt-2" data-server-filter-reset><i class="ti ti-refresh me-1" aria-hidden="true"></i>Reset filters</button>
@@ -100,21 +100,21 @@
                     <?php $status = serverStatusFromLastSeen($row['last_seen'] ?? null, (int) ($row['active'] ?? 0) === 1, $statusOnlineMinutes); ?>
                     <tr data-server-row data-server-status="<?= e($status) ?>" data-server-search="<?= e(strtolower(implode(' ', array_map(static fn ($value): string => (string) ($value ?? ''), [$row['name'], $row['host'], $row['location'], $row['provider'], $row['label'], $row['type'], $row['panel_profile']])) )) ?>">
                         <?php if ($canManageServers): ?>
-                        <td class="monitors-checkbox-cell">
+                        <td class="monitors-checkbox-cell" data-label="Select">
                             <input type="checkbox" class="form-check-input" name="server_ids[]" value="<?= e((string) $row['id']) ?>" data-bulk-checkbox aria-label="Select <?= e((string) $row['name']) ?>">
                         </td>
                         <?php endif; ?>
-                        <td>
+                        <td class="stack-primary" data-label="Server">
                             <span class="table-cell-truncate" title="<?= e((string) $row['name']) ?>">
                                 <?= e((string) $row['name']) ?>
                             </span>
                         </td>
-                        <td><?= e($row['host'] ?? '-') ?></td>
-                        <td><?= e($row['location'] ?? '-') ?></td>
-                        <td><?= e($row['provider'] ?? '-') ?></td>
-                        <td><?= e($row['label'] ?? '-') ?></td>
-                        <td><?= e($row['type'] ?? '-') ?></td>
-                        <td><?= panel_brand_chip((string) ($row['panel_profile'] ?? 'generic')) ?></td>
+                        <td data-label="Host"><?= e($row['host'] ?? '-') ?></td>
+                        <td data-label="Location"><?= e($row['location'] ?? '-') ?></td>
+                        <td data-label="Provider"><?= e($row['provider'] ?? '-') ?></td>
+                        <td data-label="Label"><?= e($row['label'] ?? '-') ?></td>
+                        <td data-label="Type"><?= e($row['type'] ?? '-') ?></td>
+                        <td data-label="Panel"><?= panel_brand_chip((string) ($row['panel_profile'] ?? 'generic')) ?></td>
                         <?php
                         $upCount = max(0, (int) ($row['service_up_count'] ?? 0));
                         $downCount = max(0, (int) ($row['service_down_count'] ?? 0));
@@ -126,7 +126,7 @@
                             $unknownCount = 0;
                         }
                         ?>
-                        <td>
+                        <td data-label="Services">
                             <?php if ($downCount > 0 || $unknownCount > 0): ?>
                                 <?php if ($downCount > 0): ?>
                                     <span class="text-danger fw-semibold me-2"><i class="ti ti-arrow-down-circle me-1" aria-hidden="true"></i><span class="visually-hidden">down </span><?= e((string) $downCount) ?></span>
@@ -138,10 +138,10 @@
                                 <span class="text-success fw-semibold"><i class="ti ti-arrow-up-circle me-1" aria-hidden="true"></i><span class="visually-hidden">up </span><?= e((string) $upCount) ?></span>
                             <?php endif; ?>
                         </td>
-                        <td><?= e(maintenance_display_text($row)) ?></td>
-                        <td><span class="badge <?= e('badge-' . $status) ?> text-uppercase"><?= e($status) ?></span></td>
-                        <td class="font-mono"><?= e($row['last_seen'] ?? '-') ?></td>
-                        <td class="text-end">
+                        <td data-label="Maintenance"><?= e(maintenance_display_text($row)) ?></td>
+                        <td data-label="Status"><span class="badge <?= e('badge-' . $status) ?> text-uppercase"><?= e($status) ?></span></td>
+                        <td class="font-mono" data-label="Last seen"><?= e($row['last_seen'] ?? '-') ?></td>
+                        <td class="text-end" data-label="Actions">
                             <div class="dropdown d-inline-block">
                                 <button
                                     class="btn btn-sm btn-outline-light"
