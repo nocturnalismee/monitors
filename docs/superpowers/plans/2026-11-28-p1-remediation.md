@@ -603,7 +603,7 @@ ALTER TABLE metrics_test
 ALTER TABLE metrics_test DROP PARTITION pmin_old;
 ```
 
-Catat di commit message/PR: kedua perintah berhasil, data di bawah cutoff terhapus, data di atas cutoff tetap ada, dan `pmin` tetap ada sebagai penampung. Jika MySQL menolak, hentikan task dan desain ulang sebelum lanjut.
+Catat di commit message/PR: kedua perintah berhasil, data di bawah cutoff terhapus, data di atas cutoff tetap ada, dan `pmin` tetap ada sebagai penampung. Jika MySQL menolak, hentikan task dan desain ulang sebelum lanjut. (Hasil: berhasil di MariaDB 12.3; batas `pmin` menjadi `'2026-08-01 00:00:00'`. Catatan: cutoff bertimestamp tidak bisa dipisah dari batas yang hanya tanggal — `partition pmin overlaps the previous one` — sehingga implementasi membuka ulang batas tanggal sebagai `00:00:00` lebih dulu.)
 
 - [ ] **Step 2: Tulis test yang gagal**
 
@@ -614,6 +614,10 @@ Test:
 4. isi `rollup_state` dengan `last_recorded_at` lebih lama dari cutoff → tetap `false`;
 5. set `servers.latest_metric_recorded_at` ke metrik lama → `reclaimPminPartition()` harus `false` dan metrik lama masih ada;
 6. reset pointer ke metrik baru, isi watermark `>= cutoff` → panggil `reclaimPminPartition($cutoff)`, expect metrik lama hilang dan metrik baru tetap ada.
+
+Test membuat tabel disposable dengan **bentuk produksi**: batas `pmin` hanya tanggal (`VALUES LESS THAN ('2026-08-01')`, sama seperti literal di `schema.sql`), lalu menguji **kedua cabang** pada fixture itu — cutoff di dalam pmin (`2026-07-15`) → REORGANIZE/reopen + DROP, dan cutoff ≥ `2026-08-01` → TRUNCATE. DDL tidak dijalankan pada `metrics` bersama karena satu reclaim permanen membuat layout fixture tidak bisa dipakai lagi oleh test berikutnya.
+
+API produksi tetap sempit: `reclaimPminPartition(string $cutoff): bool` (pinned ke `metrics`) memanggil `private static reclaimPminForTable(string $table, string $cutoff): bool`. Test mencapai body tersebut lewat `ReflectionMethod`; tidak ada nama tabel test di `app/`. `metrics_is_partitioned()` tidak berubah (tanpa argumen, hanya `metrics`) dan memakai `private static table_is_partitioned(string $table): bool`.
 
 - [ ] **Step 3: Jalankan test untuk memastikan gagal**
 
@@ -632,21 +636,24 @@ CREATE TABLE IF NOT EXISTS rollup_state (
 ) ENGINE=InnoDB;
 ```
 
-Di `RollupWorker`, setelah agregasi satu bucket sukses: `INSERT INTO rollup_state (bucket_seconds, last_recorded_at) VALUES (:b, :c) ON DUPLICATE KEY UPDATE last_recorded_at = GREATEST(last_recorded_at, VALUES(last_recorded_at))`.
+Di `RollupWorker`, setelah agregasi satu bucket sukses (`aggregateLevel()` return): `INSERT INTO rollup_state (bucket_seconds, last_recorded_at) VALUES (:b, :c) ON DUPLICATE KEY UPDATE last_recorded_at = GREATEST(last_recorded_at, VALUES(last_recorded_at))`, dipanggil lewat `RollupWorker::recordWatermark(int $bucketSeconds, string $cutoff): void` (public static) untuk setiap level.
 
 - [ ] **Step 5: Implementasikan `reclaimPminPartition`**
 
 - Ambil `PARTITION_DESCRIPTION` (`batas_atas`) untuk `pmin` dari `information_schema.PARTITIONS`.
-- Baca `SELECT MIN(last_recorded_at) FROM rollup_state`; jika `NULL` atau `< cutoff` → return `false` (data belum aman di-rollup).
-- Jika tidak ada `pmin`, atau `MAX(latest_metric_recorded_at)` < cutoff, return `false`.
+- **Watermark gate = bucket 300 saja.** Baca `SELECT last_recorded_at FROM rollup_state WHERE bucket_seconds = 300`; jika `NULL` atau `< cutoff` → return `false` (data mentah di bawah cutoff belum tentu aman di-rollup). Jangan `SELECT MIN(last_recorded_at) FROM rollup_state`: baris 3600/86400 punya cutoff yang memang lebih tua, dan akan memblokir reclaim selamanya. Watermark dicatat setelah level 300 (mentah → history 5m) sukses; baris 3600/86400 dicatat hanya untuk observability.
+- Tanpa `pmin` → return `false`.
+- **Pengecekan pointer tampilan pakai MIN, bukan MAX.** `SELECT MIN(latest_metric_recorded_at) FROM servers WHERE latest_metric_recorded_at IS NOT NULL`; jika hasilnya bukan `NULL` dan `< cutoff` → return `false`. Satu server yang masih menampilkan metrik lebih tua dari cutoff harus mempertahankan datanya. Timestamp ini otoritatif karena `ServerStateService::touchLatestMetric()` (Task 1) menulis `latest_metric_recorded_at` dalam UPDATE yang sama dengan `latest_metric_id`; join `servers` → `metrics` by id tidak dipakai karena tidak bisa partition pruning.
+- Validasi input: `DateTimeImmutable::createFromFormat('Y-m-d H:i:s', $cutoff)` dan bandingkan hasil `format()` dengan input (jangan `substr` input yang malformed).
+- Jika tidak ada baris di bawah cutoff di dalam `pmin` → return `false` tanpa DDL (idempoten).
 - Jika `batas_atas <= cutoff`: seluruh isi `pmin` sudah tua → `ALTER TABLE metrics TRUNCATE PARTITION pmin` (pertahankan partisi sebagai penampung).
-- Jika `cutoff < batas_atas`: `REORGANIZE PARTITION pmin INTO (pmin_old < cutoff, pmin < batas_atas)` lalu `DROP PARTITION pmin_old`.
-- Return `true`.
-- Jangan jalankan jika `metrics` bukan partitioned; `batas_atas` harus di-escape sebagai literal tanggal tervalidasi, bukan input mentah.
+- Jika `cutoff < batas_atas`: `REORGANIZE PARTITION pmin INTO (pmin_reclaim < cutoff_date, pmin < batas_atas)` lalu `DROP PARTITION pmin_reclaim`. Batas yang hanya berupa tanggal (`'2026-08-01'` pada instalasi baru) dibuka ulang sebagai `'2026-08-01 00:00:00'` — RANGE COLUMNS membandingkan DATETIME dengan DATE secara nilai, jadi himpunan baris tidak berubah; tanpa ini, cutoff bertimestamp tidak akan pernah bisa dipisah (`partition pmin overlaps the previous one`).
+- Return `true` hanya jika DDL reclaim benar-benar dijalankan.
+- Jangan jalankan jika `metrics` bukan partitioned; `batas_atas` harus divalidasi (`^\d{4}-\d{2}-\d{2}( \d{2}:\d{2}:\d{2})?$`) lalu di-escape sebagai literal tanggal, bukan input mentah.
 
 - [ ] **Step 6: Panggil dari `cleanup()` sebelum drop partisi harian**
 
-Urutan: rollup (worker terpisah) → `reclaimPminPartition($cutoff)` → `retention_drop_metrics_partitions($cutoff)`. Jika reclaim gagal, drop harian tetap boleh jalan (partisi harian tidak berisi pmin).
+Urutan: rollup (worker terpisah) → `reclaimPminPartition($cutoff)` → `retention_drop_metrics_partitions($cutoff)`. Jika reclaim gagal, drop harian tetap boleh jalan (partisi harian tidak berisi pmin). Tambahkan `metrics_pmin_reclaimed` (bool) ke array hasil `run_core_retention_cleanup()`.
 
 - [ ] **Step 7: Jalankan test**
 

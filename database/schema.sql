@@ -337,6 +337,12 @@ CREATE TABLE IF NOT EXISTS ingest_dedup (
     INDEX idx_ingest_dedup_received (received_at)
 ) ENGINE=InnoDB;
 
+CREATE TABLE IF NOT EXISTS rollup_state (
+    bucket_seconds INT NOT NULL PRIMARY KEY,
+    last_recorded_at DATETIME NOT NULL,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+
 CREATE TABLE IF NOT EXISTS worker_health (
     worker_name VARCHAR(50) NOT NULL PRIMARY KEY,
     last_state ENUM('running','ok','error') NOT NULL DEFAULT 'running',

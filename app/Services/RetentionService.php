@@ -75,11 +75,24 @@ final class RetentionService
 
     public static function metrics_is_partitioned(): bool
     {
+        return self::table_is_partitioned('metrics');
+    }
+
+    /**
+     * Table name is never caller-supplied in production; callers pass a
+     * constant. Still keep it safe: only [A-Za-z0-9_] is interpolated.
+     */
+    private static function table_is_partitioned(string $table): bool
+    {
+        $safe = preg_replace('/[^A-Za-z0-9_]/', '', $table);
+        if ($safe === '' || $safe !== $table) {
+            return false;
+        }
         try {
             $row = db_one(
                 "SELECT PARTITION_METHOD AS pmethod
                  FROM information_schema.PARTITIONS
-                 WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'metrics'
+                 WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '{$safe}'
                  LIMIT 1"
             );
             $method = $row['pmethod'] ?? $row['PMETHOD'] ?? '';
@@ -112,6 +125,139 @@ final class RetentionService
             $out[$name] = $desc;
         }
         return $out;
+    }
+
+    /**
+     * Reclaim raw metrics older than $cutoff that sit in the catch-all `pmin`
+     * partition. `pmin` cannot simply be dropped: it holds every row below its
+     * upper bound and must stay as a container for late samples.
+     *
+     * Returns true only when an actual reclaim happened. Refuses when:
+     * - `metrics` is not partitioned or has no `pmin`;
+     * - $cutoff is not a valid 'Y-m-d H:i:s' timestamp;
+     * - the 300s rollup watermark is missing or older than $cutoff (raw rows
+     *   below the cutoff are not guaranteed to exist in metrics_history yet);
+     * - any server displays a metric older than $cutoff;
+     * - pmin holds no row below $cutoff (nothing to reclaim, no DDL).
+     *
+     * Partition DDL is the exact, verified shape from the Task 6 spike: a
+     * date-only pmin bound (fresh install: < '2026-08-01') is reopened as
+     * '2026-08-01 00:00:00' — RANGE COLUMNS compares a DATETIME row against a
+     * DATE literal by value, so the same rows stay in pmin — and a cutoff
+     * inside pmin splits on the cutoff DATE, which keeps pmin distinct from
+     * the scratch partition.
+     */
+    public static function reclaimPminPartition(string $cutoff): bool
+    {
+        return self::reclaimPminForTable('metrics', $cutoff);
+    }
+
+    /**
+     * Table-parameterized body of reclaimPminPartition(). Production calls it
+     * with 'metrics' only; it exists so tests can drive a disposable table
+     * without rewriting the shared `metrics` fixture. The table name is not
+     * caller-controlled in production and is validated before any DDL.
+     */
+    private static function reclaimPminForTable(string $table, string $cutoff): bool
+    {
+        $safeTable = preg_replace('/[^A-Za-z0-9_]/', '', $table);
+        if ($safeTable === '' || $safeTable !== $table) {
+            return false;
+        }
+
+        // Strict parse, never substr(): malformed input must not silently
+        // turn into a truncated (and therefore earlier) cutoff.
+        $parsed = \DateTimeImmutable::createFromFormat('Y-m-d H:i:s', $cutoff);
+        if ($parsed === false || $parsed->format('Y-m-d H:i:s') !== $cutoff) {
+            return false;
+        }
+        $cutoffLiteral = $parsed->format('Y-m-d H:i:s');
+        // Splits land on the cutoff date so pmin and the scratch partition can
+        // never share a calendar day (MySQL would call them overlapping).
+        $cutoffDate = $parsed->format('Y-m-d');
+
+        if (!self::table_is_partitioned($safeTable)) {
+            return false;
+        }
+
+        $pminRow = db_one(
+            "SELECT PARTITION_DESCRIPTION AS pdesc
+             FROM information_schema.PARTITIONS
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '{$safeTable}'
+               AND PARTITION_NAME = 'pmin'"
+        );
+        if ($pminRow === null) {
+            return false;
+        }
+        $upperBound = trim(trim((string) ($pminRow['pdesc'] ?? $pminRow['PDESC'] ?? '')), "'");
+        if (
+            preg_match('/^(\d{4}-\d{2}-\d{2})( \d{2}:\d{2}:\d{2})?$/', $upperBound, $m) !== 1
+            || \DateTimeImmutable::createFromFormat('Y-m-d', $m[1]) === false
+        ) {
+            return false;
+        }
+        $hasTime = isset($m[2]) && $m[2] !== '';
+        // RANGE COLUMNS compares a DATETIME row against a DATE literal by
+        // value, so < 'YYYY-MM-DD' already means < 'YYYY-MM-DD 00:00:00'
+        // (probed on MariaDB 12.3). The reopen to midnight is therefore
+        // exactly equivalent and only makes the split below expressible.
+        $reopenedBound = $hasTime
+            ? $m[1] . $m[2]
+            : $m[1] . ' 00:00:00';
+
+        // Only the 300s level covers raw metrics. 3600/86400 cutoffs are older
+        // by design and would otherwise block reclaim indefinitely.
+        $watermarkRow = db_one(
+            'SELECT last_recorded_at AS w FROM rollup_state WHERE bucket_seconds = 300'
+        );
+        $watermark = $watermarkRow['w'] ?? null;
+        if ($watermark === null || (string) $watermark < $cutoffLiteral) {
+            return false;
+        }
+
+        // MIN, not MAX: a single server still displaying an older metric must
+        // keep its row. latest_metric_recorded_at is authoritative because
+        // ServerStateService::touchLatestMetric() writes it in the same UPDATE
+        // as latest_metric_id (Task 1); joining servers -> metrics by id would
+        // defeat partition pruning, hence the timestamp-only check here.
+        $pointerRow = db_one(
+            'SELECT MIN(latest_metric_recorded_at) AS m
+             FROM servers
+             WHERE latest_metric_recorded_at IS NOT NULL'
+        );
+        $pointerMin = $pointerRow['m'] ?? null;
+        if ($pointerMin !== null && (string) $pointerMin < $cutoffLiteral) {
+            return false;
+        }
+
+        // Nothing below the cutoff in pmin -> no DDL, not a reclaim. Also
+        // stops repeated REORGANIZE/DROP cycles on an already-swept pmin.
+        $oldRow = db_one(
+            "SELECT 1 AS x FROM `{$safeTable}` PARTITION (pmin) WHERE recorded_at < :cutoff LIMIT 1",
+            [':cutoff' => $cutoffLiteral]
+        );
+        if ($oldRow === null) {
+            return false;
+        }
+
+        if ($reopenedBound <= $cutoffLiteral) {
+            // Every row in pmin is older than the cutoff. TRUNCATE keeps the
+            // partition definition so late/backfilled samples still land.
+            db_exec("ALTER TABLE `{$safeTable}` TRUNCATE PARTITION pmin");
+            return true;
+        }
+
+        // The cutoff falls inside pmin: split it off and drop only the old half.
+        // For a date-only bound the reopen is what makes the split
+        // expressible; a datetime bound is reused as-is.
+        db_exec(
+            "ALTER TABLE `{$safeTable}` REORGANIZE PARTITION pmin INTO (
+                PARTITION pmin_reclaim VALUES LESS THAN ('{$cutoffDate}'),
+                PARTITION pmin VALUES LESS THAN ('{$reopenedBound}')
+            )"
+        );
+        db_exec("ALTER TABLE `{$safeTable}` DROP PARTITION pmin_reclaim");
+        return true;
     }
 
     public static function retention_drop_metrics_partitions(string $cutoff): int
@@ -327,7 +473,11 @@ final class RetentionService
         $serviceMetrics = self::retention_batch_delete('service_metrics', 'recorded_at', $cutoff);
 
         $metrics = 0;
+        $metricsPminReclaimed = false;
         if (self::metrics_is_partitioned()) {
+            // Reclaim pmin only when rollup has covered the cutoff; a refusal
+            // must not stop the daily partition drop below.
+            $metricsPminReclaimed = self::reclaimPminPartition($metricsCutoff);
             $metrics = self::retention_drop_metrics_partitions($metricsCutoff);
         } else {
             $metrics = self::retention_batch_delete('metrics', 'recorded_at', $metricsCutoff);
@@ -368,6 +518,7 @@ final class RetentionService
             'history_cutoff_at' => $historyCutoff,
             'service_metrics_deleted' => $serviceMetrics,
             'metrics_deleted' => $metrics,
+            'metrics_pmin_reclaimed' => $metricsPminReclaimed,
             'metrics_history_deleted' => $metricsHistory,
             'ping_checks_deleted' => $pingChecks,
             'alerts_deleted' => $alerts,

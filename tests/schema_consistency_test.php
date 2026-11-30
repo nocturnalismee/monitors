@@ -146,4 +146,18 @@ assertTrue(
     'schema.sql must include ingest_dedup.idx_ingest_dedup_received'
 );
 
+// Migration parity: 20261128_rollup_state.sql
+assertTrue(
+    str_contains($schemaSql, 'create table if not exists rollup_state'),
+    'schema.sql must include rollup_state table for rollup watermarks'
+);
+assertTrue(
+    str_contains($schemaSql, 'bucket_seconds int not null primary key'),
+    'schema.sql must include rollup_state.bucket_seconds primary key'
+);
+assertTrue(
+    str_contains($schemaSql, 'last_recorded_at datetime not null'),
+    'schema.sql must include rollup_state.last_recorded_at NOT NULL'
+);
+
 echo "schema_consistency_test passed\n";

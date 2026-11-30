@@ -48,6 +48,14 @@ final class RollupWorker
                 $rows = self::aggregateLevel($pdo, (int) $interval, $config['source'], (int) $config['source_bucket'], $config['cutoff']);
                 $aggregated += $rows;
 
+                // Watermark for the pmin reclaim gate. Only bucket 300 (raw -> 5m)
+                // proves raw data below its cutoff is safe to drop; the
+                // 3600/86400 rows are recorded for observability only.
+                // $config['cutoff'] is the start of the range aggregateLevel()
+                // just consumed (rows with recorded_at < cutoff), so it records
+                // how far aggregation has reached, not how far it ended.
+                self::recordWatermark((int) $interval, $config['cutoff']);
+
                 $deleteCutoff = date('Y-m-d H:i:s', strtotime($config['cutoff'] . ' - 1 hour'));
                 if ($config['source'] === 'metrics') {
                     if (function_exists('metrics_is_partitioned') && metrics_is_partitioned()) {
@@ -74,6 +82,26 @@ final class RollupWorker
         } finally {
             worker_release_lock($lockFp);
         }
+    }
+
+    /**
+     * Persist how far data has been aggregated for one rollup level. Called
+     * after aggregateLevel() succeeds; monotonic per bucket so a rerun with an
+     * older cutoff can never move the watermark back.
+     */
+    public static function recordWatermark(int $bucketSeconds, string $cutoff): void
+    {
+        if (!in_array($bucketSeconds, [300, 3600, 86400], true)) {
+            throw new \InvalidArgumentException('Invalid rollup bucket_seconds');
+        }
+        $stmt = db()->prepare(
+            'INSERT INTO rollup_state (bucket_seconds, last_recorded_at)
+             VALUES (:b, :c)
+             ON DUPLICATE KEY UPDATE last_recorded_at = GREATEST(last_recorded_at, VALUES(last_recorded_at))'
+        );
+        $stmt->bindValue(':b', $bucketSeconds, \PDO::PARAM_INT);
+        $stmt->bindValue(':c', $cutoff, \PDO::PARAM_STR);
+        $stmt->execute();
     }
 
     private static function aggregateLevel(\PDO $pdo, int $interval, string $sourceTable, int $sourceBucket, string $cutoff): int
