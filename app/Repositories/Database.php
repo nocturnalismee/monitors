@@ -17,6 +17,8 @@ final class Database
 
     private static ?bool $hasLatestMetricColumn = null;
 
+    private static ?bool $hasLatestMetricRecordedAtColumn = null;
+
     public static function connection(): PDO
     {
         if (self::$pdo instanceof PDO) {
@@ -119,19 +121,37 @@ final class Database
         $s = preg_replace('/[^a-zA-Z0-9_]/', '', $serverAlias) ?: 's';
         $m = preg_replace('/[^a-zA-Z0-9_]/', '', $metricAlias) ?: 'm';
 
-        if (self::$hasLatestMetricColumn === null) {
+        if (self::$hasLatestMetricColumn === null || self::$hasLatestMetricRecordedAtColumn === null) {
+            $idColumn = false;
+            $recordedAtColumn = false;
             try {
-                $col = self::one(
-                    "SELECT 1 FROM information_schema.columns
+                $rows = self::all(
+                    "SELECT column_name FROM information_schema.columns
                      WHERE table_schema = DATABASE()
                        AND table_name = 'servers'
-                       AND column_name = 'latest_metric_id'
-                     LIMIT 1"
+                       AND column_name IN ('latest_metric_id', 'latest_metric_recorded_at')"
                 );
-                self::$hasLatestMetricColumn = ($col !== null);
+                foreach ($rows as $row) {
+                    $columnName = strtolower((string) ($row['column_name'] ?? $row['COLUMN_NAME'] ?? ''));
+                    if ($columnName === 'latest_metric_id') {
+                        $idColumn = true;
+                    } elseif ($columnName === 'latest_metric_recorded_at') {
+                        $recordedAtColumn = true;
+                    }
+                }
             } catch (Throwable) {
-                self::$hasLatestMetricColumn = false;
+                $idColumn = false;
+                $recordedAtColumn = false;
             }
+            self::$hasLatestMetricColumn = $idColumn;
+            self::$hasLatestMetricRecordedAtColumn = $recordedAtColumn;
+        }
+
+        if (self::$hasLatestMetricColumn && self::$hasLatestMetricRecordedAtColumn) {
+            // P1-6: pairing id with its recorded_at lets the optimizer resolve the
+            // current metric as a const PRIMARY lookup and select the metrics
+            // partition at execution time instead of probing every partition.
+            return " LEFT JOIN metrics {$m} ON {$m}.id = {$s}.latest_metric_id AND {$m}.recorded_at = {$s}.latest_metric_recorded_at";
         }
 
         if (self::$hasLatestMetricColumn) {

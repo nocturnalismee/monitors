@@ -322,16 +322,17 @@ git commit -m "fix(p1-1): make latest metric pointer monotonic and keep timestam
 Test harus:
 1. membuat server + dua metrik di partisi berbeda: satu `recorded_at = '2026-07-01 00:00:00'` (masuk `pmin`), satu `NOW()` (masuk `pmax`);
 2. set `servers.latest_metric_id`/`latest_metric_recorded_at` ke metrik terbaru;
-3. menjalankan `EXPLAIN SELECT ... FROM servers s {join} WHERE s.id = :id`;
-4. mengambil kolom `partitions` dari hasil EXPLAIN;
-5. expect hanya **satu** nama partisi (tidak ada koma), sehingga join tidak lagi memprobe `pmin` + `pmax`.
+3. memastikan lookup server berupa const access (pakai literal integer yang sudah divalidasi di `WHERE s.id = {$sid}`, bukan placeholder yang bisa membuat `s` unresolved);
+4. menjalankan `EXPLAIN SELECT s.id, s.name, m.cpu_load FROM servers s {old join} WHERE s.id = {$sid}`, cari baris dengan `table` = `m` (case-insensitive), expect `type=ref` dan `int key_len === 8`;
+5. menjalankan `EXPLAIN` untuk join baru (`... AND m.recorded_at = s.latest_metric_recorded_at`), cari baris `m`, expect `type=const`, `key=PRIMARY`, `int key_len === 13`;
+6. menambahkan komentar bahwa EXPLAIN tetap menyebut `pmin`/`pmax` — pruning tidak bisa memakai nilai dari tabel lain saat optimasi; gain-nya adalah const PK lookup + pemilihan partisi saat eksekusi. **Kolom `partitions` tidak di-assert.**
 
-Gunakan `test_db()` dan bersihkan data di `finally`.
+Gunakan `test_db()` dan bersihkan data di `finally` (metrik dulu, lalu server).
 
 - [ ] **Step 2: Jalankan test untuk memastikan gagal**
 
 Run: `php tests/latest_metric_join_test.php`
-Expected: FAIL karena join masih hanya `m.id = s.latest_metric_id` dan EXPLAIN menyebut banyak partisi.
+Expected: FAIL karena join masih hanya `m.id = s.latest_metric_id`, sehingga baris `m` masih `type=ref`/`key_len=8` dan `latest_metric_join_sql()` belum memuat `recorded_at`.
 
 - [ ] **Step 3: Ubah `latestMetricJoinSql`**
 
