@@ -177,8 +177,15 @@ try {
 
             // Expected row counts: 5m -> raw tail only; 7d -> 2 history buckets
             // + 2 raw buckets; 30d -> 1 hourly bucket + 1 re-bucketed 300 group
-            // + 2 middle buckets + 1 raw bucket.
-            $expected = ['5m' => 1, '7d' => 4, '30d' => 5];
+            // + 2 middle buckets + the raw hourly groups. The two raw rows are 8
+            // minutes apart and may straddle an hour boundary, so derive their
+            // hourly group count from the rows just inserted rather than
+            // assuming a single bucket.
+            $rawHourGroups30d = (int) $pdo->query(
+                'SELECT COUNT(DISTINCT FLOOR(UNIX_TIMESTAMP(recorded_at) / 3600))
+                   FROM metrics WHERE server_id = ' . $sid
+            )->fetchColumn();
+            $expected = ['5m' => 1, '7d' => 4, '30d' => 4 + $rawHourGroups30d];
             foreach ($expected as $range => $expectedRows) {
                 $built = StatusController::historyQuery($range, $sid);
                 $stmt = $pdo->prepare(str_replace('{$points}', '2000', $built['sql']));
