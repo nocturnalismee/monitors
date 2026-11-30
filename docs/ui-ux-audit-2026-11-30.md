@@ -4,7 +4,7 @@ Tanggal: 30 November 2026
 Cakupan: 10 rute admin + halaman publik `/status` + `/login`, desktop 1440×900, mobile 390×844, tema terang & gelap.
 Sifat: analisis, tanpa perubahan kode.
 
-Tindak lanjut: **P1-1, P1-2, dan P1-3 sudah diimplementasikan** (commit `fix(ui)` terpisah); P2/P3 masih terbuka.
+Tindak lanjut: **P1-1..P1-3 dan P2 quick wins sudah diimplementasikan** (kontras, nama aksesibel, SRI, scroll Export); pola tabel lanjutan, penyatuan brand, dan P3 masih terbuka.
 
 ## Metodologi & provenance
 
