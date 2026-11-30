@@ -118,7 +118,7 @@ function updateStaleHint(text, isError) {
   const timeEl = staleEl.querySelector("time");
   staleEl.classList.toggle("is-stale", Boolean(isError));
   staleEl.classList.remove("text-danger");
-  if (labelEl) labelEl.textContent = isError ? "Offline" : "Live";
+  if (labelEl) labelEl.textContent = isError ? "Paused" : "Live";
   if (timeEl) {
     timeEl.textContent = isError
       ? text.replace(/^Live\s*\|\s*/i, "")
@@ -465,7 +465,7 @@ function applyLiveMetric(metric) {
   cachedServers[idx] = updated;
 }
 
-const LIVE_STREAM_RETRY_MS = [2000, 4000, 8000, 16000, 30000, 60000];
+const LIVE_STREAM_RETRY_MS = [30000, 60000];
 
 let stopPoller = null;
 let liveStreamSinceId = 0;
@@ -527,7 +527,7 @@ function startLiveStream() {
     liveStream = null;
     ensurePollerActive();
     const delay = LIVE_STREAM_RETRY_MS[Math.min(retries++, LIVE_STREAM_RETRY_MS.length - 1)];
-    updateStaleHint(`retry in ${Math.round(delay / 1000)}s`, true);
+    updateStaleHint(`Live updates paused — retrying in ${Math.round(delay / 1000)}s`, true);
     const retryLiveStream = () => {
       if (liveStream) return;
       if (document.visibilityState !== "visible") {

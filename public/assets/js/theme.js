@@ -36,6 +36,8 @@ document.addEventListener("click", (event) => {
   try {
     localStorage.setItem("monitors_theme", next);
   } catch (e) {}
+  document.cookie =
+    "monitors_theme=" + next + "; path=/; max-age=31536000; SameSite=Lax";
   applyTheme(next);
 });
 

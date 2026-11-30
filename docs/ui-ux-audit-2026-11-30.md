@@ -4,7 +4,7 @@ Tanggal: 30 November 2026
 Cakupan: 10 rute admin + halaman publik `/status` + `/login`, desktop 1440×900, mobile 390×844, tema terang & gelap.
 Sifat: analisis, tanpa perubahan kode.
 
-Tindak lanjut: **P1-1..P1-3, P2 quick wins, dan P2 penuh sudah diimplementasikan** (kontras, nama aksesibel, SRI, scroll Export, kartu mobile Servers/IP Reputation, brand login→admin, floor tipografi 12px, judul serif); P3 masih terbuka.
+Tindak lanjut: **P1-1..P1-3, P2 quick wins, P2 penuh, dan P3 sudah diimplementasikan.** P1/P2 mencakup kontras, nama aksesibel, SRI, scroll Export, kartu mobile Servers/IP Reputation, brand login→admin, dan floor tipografi 12px. P3 mencakup fallback tema tanpa JS + cookie, copy/backoff SSE yang jujur, sticky Save Settings dengan indikator unsaved, hierarki CTA Export, serta kontras tema gelap (`--sv-danger`, auth muted). axe-core: 0 violation pada 20 rute di tema terang dan gelap.
 
 ## Metodologi & provenance
 

@@ -752,3 +752,4 @@
     <?php endif; ?>
 </main>
 <script src="<?= e(asset_url('assets/js/forms.js')) ?>"></script>
+<script src="<?= e(asset_url('assets/js/settings.js')) ?>"></script>

@@ -1225,7 +1225,10 @@ th.is-sorted .sort-icon {
   padding: 1rem 1.25rem;
 }
 
-.settings-form-card,
+.settings-form-card {
+  overflow: visible;
+}
+
 .settings-data-card {
   overflow: hidden;
 }
@@ -1263,12 +1266,25 @@ th.is-sorted .sort-icon {
 }
 
 .settings-action-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 0.6rem;
-  padding-top: 1.15rem;
+  padding: 1rem 0 0.85rem;
   margin-top: 1.5rem;
   border-top: 1px solid color-mix(in srgb, var(--sv-border) 72%, transparent);
+  background: var(--sv-card-bg);
+  box-shadow: 0 -0.7rem 1.1rem -0.9rem rgba(0, 0, 0, 0.55);
+}
+
+.settings-action-footer .settings-unsaved {
+  margin-right: auto;
+  color: var(--sv-warning);
+  font-size: 0.75rem;
+  font-weight: 600;
 }
 
 .settings-tab .ti {
@@ -3776,7 +3792,7 @@ body.sidebar-collapsed .sidebar-section-title .sidebar-label {
   --monitors-auth-border: rgba(255, 255, 255, 0.14);
   --monitors-auth-border-subtle: rgba(255, 255, 255, 0.05);
   --monitors-auth-text: #f4f4f5;
-  --monitors-auth-text-muted: #71717a;
+  --monitors-auth-text-muted: #a1a1aa;
   --monitors-auth-text-dim: #a1a1aa;
   --monitors-auth-accent: #22c55e;
   --monitors-auth-btn-bg: #ece8df;

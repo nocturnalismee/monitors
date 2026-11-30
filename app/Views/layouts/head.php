@@ -21,14 +21,17 @@ if ($sidebarCollapsedCookie === '1') {
     $bodyClasses[] = 'sidebar-collapsed';
 }
 $requestPath = parse_url((string) ($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_PATH);
+$themeCookie = (string) ($_COOKIE['monitors_theme'] ?? '');
+$initialTheme = in_array($themeCookie, ['dark', 'light'], true) ? $themeCookie : 'light';
 $needsCharts = !empty($needsCharts) || (is_string($requestPath)
     && preg_match('#^/(?:servers|ping|ip-reputation)/[0-9]+/?$#', $requestPath) === 1);
 ?>
 <!doctype html>
-<html lang="en" data-bs-theme="dark">
+<html lang="en" data-bs-theme="<?= e($initialTheme) ?>">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
     <title><?= e($title ?? APP_NAME) ?></title>
     <?php if ($brandingFaviconUrl !== ''): ?>
         <link rel="icon" href="<?= e($brandingFaviconUrl) ?>">
@@ -44,8 +47,12 @@ $needsCharts = !empty($needsCharts) || (is_string($requestPath)
       (function () {
         try {
           var stored = localStorage.getItem('monitors_theme');
+          var cookieMatch = document.cookie.match(/(?:^|; )monitors_theme=(dark|light)/);
+          var cookieTheme = cookieMatch ? cookieMatch[1] : null;
           var systemDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-          var theme = stored === 'dark' || stored === 'light' ? stored : (systemDark ? 'dark' : 'light');
+          var theme = stored === 'dark' || stored === 'light'
+            ? stored
+            : (cookieTheme || (systemDark ? 'dark' : 'light'));
           document.documentElement.setAttribute('data-bs-theme', theme);
         } catch (e) {}
       })();

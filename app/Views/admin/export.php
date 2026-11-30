@@ -39,7 +39,7 @@ $exportTypeLabels = [
                     </select>
                 </div>
                 <div class="col-md-3 d-grid">
-                    <button class="btn btn-primary" type="submit" data-submit-loading data-loading-text="Queuing..."><i class="ti ti-plus me-1" aria-hidden="true"></i>Queue Large Export</button>
+                    <button class="btn btn-info" type="submit" data-submit-loading data-loading-text="Queuing..."><i class="ti ti-plus me-1" aria-hidden="true"></i>Queue Large Export</button>
                 </div>
             </form>
         </div>
@@ -133,7 +133,7 @@ $exportTypeLabels = [
                             </div>
                         </div>
                         <div class="card-footer bg-transparent border-0 mt-auto">
-                            <button class="btn btn-primary w-100" type="submit" data-submit-loading data-loading-text="Preparing..."><i class="ti ti-download me-1" aria-hidden="true"></i>Download Alert Logs</button>
+                            <button class="btn btn-outline-info w-100" type="submit" data-submit-loading data-loading-text="Preparing..."><i class="ti ti-download me-1" aria-hidden="true"></i>Download Alert Logs</button>
                         </div>
                     </form>
                 </div>
@@ -176,7 +176,7 @@ $exportTypeLabels = [
                             </div>
                         </div>
                         <div class="card-footer bg-transparent border-0 mt-auto">
-                            <button class="btn btn-primary w-100" type="submit" data-submit-loading data-loading-text="Preparing..."><i class="ti ti-download me-1" aria-hidden="true"></i>Download Metrics</button>
+                            <button class="btn btn-outline-info w-100" type="submit" data-submit-loading data-loading-text="Preparing..."><i class="ti ti-download me-1" aria-hidden="true"></i>Download Metrics</button>
                         </div>
                     </form>
                 </div>
@@ -219,7 +219,7 @@ $exportTypeLabels = [
                             </div>
                         </div>
                         <div class="card-footer bg-transparent border-0 mt-auto">
-                            <button class="btn btn-primary w-100" type="submit" data-submit-loading data-loading-text="Preparing..."><i class="ti ti-download me-1" aria-hidden="true"></i>Download Service Metrics</button>
+                            <button class="btn btn-outline-info w-100" type="submit" data-submit-loading data-loading-text="Preparing..."><i class="ti ti-download me-1" aria-hidden="true"></i>Download Service Metrics</button>
                         </div>
                     </form>
                 </div>
@@ -266,7 +266,7 @@ $exportTypeLabels = [
                             </div>
                         </div>
                         <div class="card-footer bg-transparent border-0 mt-auto">
-                            <button class="btn btn-primary w-100" type="submit" data-submit-loading data-loading-text="Preparing..."><i class="ti ti-download me-1" aria-hidden="true"></i>Download Audit Logs</button>
+                            <button class="btn btn-outline-info w-100" type="submit" data-submit-loading data-loading-text="Preparing..."><i class="ti ti-download me-1" aria-hidden="true"></i>Download Audit Logs</button>
                         </div>
                     </form>
                 </div>

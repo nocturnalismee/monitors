@@ -1,4 +1,5 @@
 :root {
+  color-scheme: light dark;
   --sv-font-sans:
     "Inter", "Plus Jakarta Sans", "Segoe UI", Roboto, "Helvetica Neue", Arial,
     sans-serif;
@@ -18,7 +19,7 @@
   --sv-brand: #22c55e;
   --sv-success: #3fa968;
   --sv-warning: #d99a2b;
-  --sv-danger: #e06060;
+  --sv-danger: #f87171;
   --sv-info: #38bdf8;
   --sv-on-info: #08110f;
   --sv-on-warning: #08110f;
