@@ -81,6 +81,41 @@ final class AuthService
         $_SESSION['last_activity_at'] = $now;
     }
 
+    /**
+     * Side-effect-free session expiry check for long-lived streams.
+     *
+     * Mirrors requireLogin()'s idle/absolute/User-Agent rules, but performs no
+     * logout, redirect, DB user lookup or last_activity_at write, so it is safe
+     * to call from inside an SSE loop after session_write_close().
+     */
+    public static function sessionIsValid(): bool
+    {
+        $now = time();
+        $idleTimeoutMinutes = max(5, (int) setting_get('session_idle_timeout_minutes'));
+        $absoluteTimeoutMinutes = max(15, (int) setting_get('session_absolute_timeout_minutes'));
+
+        $loginAt = (int) ($_SESSION['login_at'] ?? 0);
+        if ($loginAt <= 0) {
+            return false;
+        }
+
+        $lastActivityAt = (int) ($_SESSION['last_activity_at'] ?? 0);
+        if ($lastActivityAt > 0 && ($now - $lastActivityAt) > ($idleTimeoutMinutes * 60)) {
+            return false;
+        }
+        if (($now - $loginAt) > ($absoluteTimeoutMinutes * 60)) {
+            return false;
+        }
+
+        $currentUserAgent = (string) ($_SERVER['HTTP_USER_AGENT'] ?? '');
+        $sessionUserAgent = (string) ($_SESSION['user_agent'] ?? '');
+        if ($sessionUserAgent !== '' && $currentUserAgent !== $sessionUserAgent) {
+            return false;
+        }
+
+        return true;
+    }
+
     public static function roleRank(string $role): int
     {
         return match ($role) {

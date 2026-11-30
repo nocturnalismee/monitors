@@ -5,6 +5,8 @@ namespace App\Controllers\Api;
 
 use App\Http\Request;
 use App\Http\Response;
+use App\Services\AuthService;
+use App\Services\Security\SseLimiter;
 use Throwable;
 
 final class LiveStreamController
@@ -21,7 +23,20 @@ final class LiveStreamController
     private function streamMetrics(Request $request): never
     {
         require_login();
+        // Capture the user while the session is still readable; session data
+        // must be closed before the stream so other requests are not blocked.
+        $user = current_user();
         session_write_close();
+
+        if ($user === null) {
+            json_response(['error' => 'Unauthorized'], 401);
+        }
+
+        $release = SseLimiter::acquire((int) $user['id']);
+        if ($release === null) {
+            header('Retry-After: 30');
+            json_response(['error' => 'Too many concurrent live streams'], 429);
+        }
 
         header('Content-Type: text/event-stream; charset=utf-8');
         header('Cache-Control: no-cache, no-transform');
@@ -76,77 +91,89 @@ final class LiveStreamController
         // Per-server watermark for the Redis ring path (falls back to $sinceId).
         $sentMaxByServer = [];
 
-        while (true) {
-            $emitted = false;
+        try {
+            while (true) {
+                // Long-lived stream: revalidate expiry/UA each cycle. Keep the
+                // release inside finally by breaking, never exiting, here.
+                if (!AuthService::sessionIsValid()) {
+                    echo "event: expired\ndata: {}\n\n";
+                    break;
+                }
 
-            if ($redis !== null && $ringServerIds !== []) {
-                try {
-                    foreach ($ringServerIds as $sid) {
-                        // Per-server high-water cursor: only the ring tail is
-                        // read each tick instead of rescanning all 200 entries
-                        // (O(new) instead of O(ring) per server per second).
-                        $sentMax = $sentMaxByServer[$sid] ?? $sinceId;
-                        // Tail slice keeps ring order (ascending id), 50 entries
-                        // comfortably covers the max push rate (600/min).
-                        $items = $redis->lRange(cache_key('ring:' . $sid), -50, -1);
-                        if (!$items) {
-                            continue;
-                        }
-                        foreach ($items as $json) {
-                            $row = json_decode((string) $json, true);
-                            if (!is_array($row) || !isset($row['id'])) {
+                $emitted = false;
+
+                if ($redis !== null && $ringServerIds !== []) {
+                    try {
+                        foreach ($ringServerIds as $sid) {
+                            // Per-server high-water cursor: only the ring tail is
+                            // read each tick instead of rescanning all 200 entries
+                            // (O(new) instead of O(ring) per server per second).
+                            $sentMax = $sentMaxByServer[$sid] ?? $sinceId;
+                            // Tail slice keeps ring order (ascending id), 50 entries
+                            // comfortably covers the max push rate (600/min).
+                            $items = $redis->lRange(cache_key('ring:' . $sid), -50, -1);
+                            if (!$items) {
                                 continue;
                             }
-                            $rid = (int) $row['id'];
-                            if ($rid <= $sentMax) {
-                                continue;
+                            foreach ($items as $json) {
+                                $row = json_decode((string) $json, true);
+                                if (!is_array($row) || !isset($row['id'])) {
+                                    continue;
+                                }
+                                $rid = (int) $row['id'];
+                                if ($rid <= $sentMax) {
+                                    continue;
+                                }
+                                $sentMax = max($sentMax, $rid);
+                                $emitted = true;
+                                echo "id: {$rid}\n";
+                                echo "event: metric\n";
+                                echo 'data: ' . json_encode($row, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . "\n\n";
                             }
-                            $sentMax = max($sentMax, $rid);
-                            $emitted = true;
-                            echo "id: {$rid}\n";
-                            echo "event: metric\n";
-                            echo 'data: ' . json_encode($row, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . "\n\n";
+                            $sentMaxByServer[$sid] = $sentMax;
                         }
-                        $sentMaxByServer[$sid] = $sentMax;
+                        // Keep the global cursor in sync so a mid-session Redis
+                        // failure makes the DB fallback resume, not replay.
+                        foreach ($sentMaxByServer as $sentMax) {
+                            $sinceId = max($sinceId, $sentMax);
+                        }
+                    } catch (Throwable $e) {
+                        $redis = null;
                     }
-                    // Keep the global cursor in sync so a mid-session Redis
-                    // failure makes the DB fallback resume, not replay.
-                    foreach ($sentMaxByServer as $sentMax) {
-                        $sinceId = max($sinceId, $sentMax);
+                }
+
+                if ($redis === null) {
+                    $stmt->bindValue(':since', $sinceId, \PDO::PARAM_INT);
+                    if ($serverId > 0) {
+                        $stmt->bindValue(':sid', $serverId, \PDO::PARAM_INT);
                     }
-                } catch (Throwable $e) {
-                    $redis = null;
-                }
-            }
+                    $stmt->execute();
+                    $rows = $stmt->fetchAll(\PDO::FETCH_ASSOC);
 
-            if ($redis === null) {
-                $stmt->bindValue(':since', $sinceId, \PDO::PARAM_INT);
-                if ($serverId > 0) {
-                    $stmt->bindValue(':sid', $serverId, \PDO::PARAM_INT);
+                    foreach ($rows as $row) {
+                        $sinceId = max($sinceId, (int) $row['id']);
+                        $emitted = true;
+                        echo 'id: ' . (int) $row['id'] . "\n";
+                        echo "event: metric\n";
+                        echo 'data: ' . json_encode($row, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . "\n\n";
+                    }
                 }
-                $stmt->execute();
-                $rows = $stmt->fetchAll(\PDO::FETCH_ASSOC);
 
-                foreach ($rows as $row) {
-                    $sinceId = max($sinceId, (int) $row['id']);
-                    $emitted = true;
-                    echo 'id: ' . (int) $row['id'] . "\n";
-                    echo "event: metric\n";
-                    echo 'data: ' . json_encode($row, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . "\n\n";
+                if (!$emitted) {
+                    echo ": heartbeat\n\n";
                 }
+                @ob_flush();
+                flush();
+                if (connection_aborted() || (time() - $startTime) >= $maxDuration) {
+                    break;
+                }
+                sleep(1);
             }
-
-            if (!$emitted) {
-                echo ": heartbeat\n\n";
-            }
-            @ob_flush();
-            flush();
-            if (connection_aborted() || (time() - $startTime) >= $maxDuration) {
-                break;
-            }
-            sleep(1);
+        } finally {
+            $release();
         }
 
+        // exit must stay outside try/finally: PHP skips finally on exit.
         exit;
     }
 }
