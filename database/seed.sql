@@ -70,7 +70,7 @@ INSERT INTO app_settings (setting_key, setting_value) VALUES
 ('cache_ttl_history_7d', '120'),
 ('cache_ttl_history_30d', '180'),
 ('cache_ttl_alert_logs', '20'),
-('public_alerts_redact_message', '0'),
+('public_alerts_redact_message', '1'),
 ('channel_email_enabled', '0'),
 ('channel_telegram_enabled', '0'),
 ('session_idle_timeout_minutes', '60'),

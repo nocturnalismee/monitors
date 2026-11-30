@@ -288,7 +288,7 @@ function defaultAppSettings(): array
         'disk_rollup_days' => '2',
         'disk_push_max_body_bytes' => '1048576',
         'disk_push_max_items' => '64',
-        'public_alerts_redact_message' => '0',
+        'public_alerts_redact_message' => '1',
         'channel_email_enabled' => '0',
         'channel_telegram_enabled' => '0',
         'session_idle_timeout_minutes' => '60',

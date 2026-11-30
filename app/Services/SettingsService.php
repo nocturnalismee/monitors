@@ -42,7 +42,7 @@ final class SettingsService
             'disk_rollup_days' => '2',
             'disk_push_max_body_bytes' => '1048576',
             'disk_push_max_items' => '64',
-            'public_alerts_redact_message' => '0',
+            'public_alerts_redact_message' => '1',
             'session_idle_timeout_minutes' => '60',
             'session_absolute_timeout_minutes' => '480',
             'channel_email_enabled' => '0',

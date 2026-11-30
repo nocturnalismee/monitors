@@ -66,6 +66,7 @@ Monitors adheres to a clean Front Controller architecture, custom PSR-style auto
 * **Optional HMAC-SHA256 Ingest Signing**: Protect against replay and spoofing attacks via `X-Server-Timestamp` and `X-Server-Signature` headers.
 * **Bot Protection & Rate Limiting**: Native Cloudflare Turnstile integration for login access and file-based token bucket rate limiters.
 * **Role-Based Access Control (RBAC)**: Distinct permissions for `admin` (management & configuration) and `viewer` (read-only monitoring).
+* **Public Alerts Are Redacted by Default**: `GET /api/public-alerts` hides alert messages and returns the fixed text `Alert detail is hidden in public mode.` for every entry. Opt out explicitly via **Settings → Public Alert Message → "Redact public alert message"** (setting key `public_alerts_redact_message` = `0`); existing installs are migrated to the redacting default.
 
 ---
 
