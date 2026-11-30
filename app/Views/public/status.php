@@ -181,24 +181,24 @@
                                 <?php if ($serviceDown > 0 || $serviceUnknown > 0): ?>
                                     <?php if ($serviceDown > 0): ?>
                                         <span class="service-state text-danger">
-                                            <i class="ti ti-arrow-down-circle" aria-label="down"></i><span class="font-mono"><?= e((string) $serviceDown) ?></span>
+                                            <i class="ti ti-arrow-down-circle" aria-hidden="true"></i><span class="visually-hidden">down </span><span class="font-mono"><?= e((string) $serviceDown) ?></span>
                                         </span>
                                     <?php endif; ?>
                                     <?php if ($serviceUnknown > 0): ?>
                                         <span class="service-state text-warning">
-                                            <i class="ti ti-help-circle" aria-label="unknown"></i><span class="font-mono"><?= e((string) $serviceUnknown) ?></span>
+                                            <i class="ti ti-help-circle" aria-hidden="true"></i><span class="visually-hidden">unknown </span><span class="font-mono"><?= e((string) $serviceUnknown) ?></span>
                                         </span>
                                     <?php endif; ?>
                                 <?php else: ?>
                                     <span class="service-state text-success">
-                                        <i class="ti ti-arrow-up-circle" aria-label="up"></i><span class="font-mono"><?= e((string) $serviceUp) ?></span>
+                                        <i class="ti ti-arrow-up-circle" aria-hidden="true"></i><span class="visually-hidden">up </span><span class="font-mono"><?= e((string) $serviceUp) ?></span>
                                     </span>
                                 <?php endif; ?>
                             </div>
                         </td>
                         <td data-label="NET">
-                            <div class="net-line"><i class="ti ti-arrow-down" aria-label="In"></i><span class="font-mono"><?= e(formatNetworkBps((int) ($row['network_in_bps'] ?? 0))) ?></span></div>
-                            <div class="net-line text-secondary"><i class="ti ti-arrow-up" aria-label="Out"></i><span class="font-mono"><?= e(formatNetworkBps((int) ($row['network_out_bps'] ?? 0))) ?></span></div>
+                            <div class="net-line"><i class="ti ti-arrow-down" aria-hidden="true"></i><span class="visually-hidden">In </span><span class="font-mono"><?= e(formatNetworkBps((int) ($row['network_in_bps'] ?? 0))) ?></span></div>
+                            <div class="net-line text-secondary"><i class="ti ti-arrow-up" aria-hidden="true"></i><span class="visually-hidden">Out </span><span class="font-mono"><?= e(formatNetworkBps((int) ($row['network_out_bps'] ?? 0))) ?></span></div>
                         </td>
                         <?php $mailQueue = max(0, (int) ($row['mail_queue_total'] ?? 0)); ?>
                         <td class="font-mono" data-label="Queue"><?= e((string) $mailQueue) ?></td>

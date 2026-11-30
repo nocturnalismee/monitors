@@ -35,8 +35,8 @@ $needsCharts = !empty($needsCharts) || (is_string($requestPath)
         <link rel="shortcut icon" href="<?= e($brandingFaviconUrl) ?>">
     <?php endif; ?>
     <link href="<?= e(asset_url('assets/css/fonts.css')) ?>" rel="stylesheet">
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.34.1/dist/tabler-icons.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <link href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.34.1/dist/tabler-icons.min.css" rel="stylesheet" integrity="sha384-0qlw5FfXiK9KETSJ39fi9FNuVP+qL9XLrBRZzKDD9J0YGvIoZ/r9I/EmZDcoYwEq" crossorigin="anonymous">
     <link href="<?= e(asset_url('assets/css/tokens.css')) ?>" rel="stylesheet">
     <link href="<?= e(asset_url('assets/css/components.css')) ?>" rel="stylesheet">
     <link href="<?= e(asset_url('assets/css/app.css')) ?>" rel="stylesheet">
@@ -51,7 +51,7 @@ $needsCharts = !empty($needsCharts) || (is_string($requestPath)
       })();
     </script>
     <?php if ($needsCharts): ?>
-    <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js" integrity="sha384-Mx5lkUEQPM1pOJCwFtUICyX45KNojXbkWdYhkKUKsbv391mavbfoAmONbzkgYPzR" crossorigin="anonymous"></script>
     <?php endif; ?>
     <script src="<?= e(asset_url('assets/js/common.js')) ?>"></script>
 </head>

@@ -148,7 +148,7 @@ foreach ($unhealthyWorkers as $uw) {
 
     <section class="row g-3 summary-grid" data-ui-section>
         <div class="col-12 col-sm-6 col-xl-3">
-            <div class="card card-neon summary-card summary-card-total is-clickable is-active-filter p-3" data-summary-filter="all" role="button" tabindex="0" aria-label="Show all servers">
+            <div class="card card-neon summary-card summary-card-total is-clickable is-active-filter p-3" data-summary-filter="all" role="button" tabindex="0">
                 <div class="summary-card-head">
                     <span class="summary-card-label">Total Servers</span>
                     <i class="ti ti-server-2 summary-card-icon" aria-hidden="true"></i>
@@ -158,7 +158,7 @@ foreach ($unhealthyWorkers as $uw) {
             </div>
         </div>
         <div class="col-12 col-sm-6 col-xl-3">
-            <div class="card card-neon summary-card summary-card-online is-clickable p-3" data-summary-filter="online" role="button" tabindex="0" aria-label="Filter online servers">
+            <div class="card card-neon summary-card summary-card-online is-clickable p-3" data-summary-filter="online" role="button" tabindex="0">
                 <div class="summary-card-head">
                     <span class="summary-card-label">Online</span>
                     <i class="ti ti-arrow-up-circle summary-card-icon" aria-hidden="true"></i>
@@ -168,7 +168,7 @@ foreach ($unhealthyWorkers as $uw) {
             </div>
         </div>
         <div class="col-12 col-sm-6 col-xl-3">
-            <div class="card card-neon summary-card summary-card-down is-clickable p-3" data-summary-filter="down" role="button" tabindex="0" aria-label="Filter down servers">
+            <div class="card card-neon summary-card summary-card-down is-clickable p-3" data-summary-filter="down" role="button" tabindex="0">
                 <div class="summary-card-head">
                     <span class="summary-card-label">Down</span>
                     <i class="ti ti-alert-triangle summary-card-icon" aria-hidden="true"></i>
@@ -178,7 +178,7 @@ foreach ($unhealthyWorkers as $uw) {
             </div>
         </div>
         <div class="col-12 col-sm-6 col-xl-3">
-            <div class="card card-neon summary-card summary-card-pending is-clickable p-3" data-summary-filter="pending" role="button" tabindex="0" aria-label="Filter pending servers">
+            <div class="card card-neon summary-card summary-card-pending is-clickable p-3" data-summary-filter="pending" role="button" tabindex="0">
                 <div class="summary-card-head">
                     <span class="summary-card-label">Pending</span>
                     <i class="ti ti-history summary-card-icon" aria-hidden="true"></i>
@@ -280,11 +280,9 @@ foreach ($unhealthyWorkers as $uw) {
                         $row['panel_profile'] ?? '',
                     ])));
                     ?>
-                    <tr data-server-id="<?= e((string) $sid) ?>" data-server-status="<?= e($status) ?>" data-server-search="<?= e($searchIndex) ?>" data-detail-url="<?= e(app_url('servers/' . $sid)) ?>" class="dashboard-row-link" tabindex="0" role="link" aria-label="Open details for <?= e((string) $row['name']) ?>">
+                    <tr data-server-id="<?= e((string) $sid) ?>" data-server-status="<?= e($status) ?>" data-server-search="<?= e($searchIndex) ?>" data-detail-url="<?= e(app_url('servers/' . $sid)) ?>" class="dashboard-row-link">
                         <td data-label="Server">
-                            <span class="table-cell-truncate" title="<?= e((string) $row['name']) ?>">
-                                <?= e((string) $row['name']) ?>
-                            </span>
+                            <a class="dashboard-row-name text-reset text-decoration-none" href="<?= e(app_url('servers/' . $sid)) ?>"><span class="table-cell-truncate" title="<?= e((string) $row['name']) ?>"><?= e((string) $row['name']) ?></span></a>
                         </td>
                         <td data-label="Location"><?= e($row['location'] ?? '-') ?></td>
                         <td data-label="Uptime" class="font-mono"><?= e(formatUptimeCompact((int) ($row['uptime'] ?? 0))) ?></td>
@@ -323,23 +321,23 @@ foreach ($unhealthyWorkers as $uw) {
                             <?php if ($serviceDown > 0 || $serviceUnknown > 0): ?>
                                 <?php if ($serviceDown > 0): ?>
                                     <span class="text-danger fw-semibold me-2">
-                                        <i class="ti ti-arrow-down-circle me-1" aria-label="down"></i><span class="font-mono"><?= e((string) $serviceDown) ?></span>
+                                        <i class="ti ti-arrow-down-circle me-1" aria-hidden="true"></i><span class="visually-hidden">down </span><span class="font-mono"><?= e((string) $serviceDown) ?></span>
                                     </span>
                                 <?php endif; ?>
                                 <?php if ($serviceUnknown > 0): ?>
                                     <span class="text-warning fw-semibold">
-                                        <i class="ti ti-help-circle me-1" aria-label="unknown"></i><span class="font-mono"><?= e((string) $serviceUnknown) ?></span>
+                                        <i class="ti ti-help-circle me-1" aria-hidden="true"></i><span class="visually-hidden">unknown </span><span class="font-mono"><?= e((string) $serviceUnknown) ?></span>
                                     </span>
                                 <?php endif; ?>
                             <?php else: ?>
                                 <span class="text-success fw-semibold">
-                                    <i class="ti ti-arrow-up-circle me-1" aria-label="up"></i><span class="font-mono"><?= e((string) $serviceUp) ?></span>
+                                    <i class="ti ti-arrow-up-circle me-1" aria-hidden="true"></i><span class="visually-hidden">up </span><span class="font-mono"><?= e((string) $serviceUp) ?></span>
                                 </span>
                             <?php endif; ?>
                         </td>
                         <td data-label="NET">
-                            <div class="net-line"><i class="ti ti-arrow-down" aria-label="In"></i> <span class="font-mono"><?= e(formatNetworkBps((int) ($row['network_in_bps'] ?? 0))) ?></span></div>
-                            <div class="net-line text-secondary"><i class="ti ti-arrow-up" aria-label="Out"></i> <span class="font-mono"><?= e(formatNetworkBps((int) ($row['network_out_bps'] ?? 0))) ?></span></div>
+                            <div class="net-line"><i class="ti ti-arrow-down" aria-hidden="true"></i><span class="visually-hidden">In </span> <span class="font-mono"><?= e(formatNetworkBps((int) ($row['network_in_bps'] ?? 0))) ?></span></div>
+                            <div class="net-line text-secondary"><i class="ti ti-arrow-up" aria-hidden="true"></i><span class="visually-hidden">Out </span> <span class="font-mono"><?= e(formatNetworkBps((int) ($row['network_out_bps'] ?? 0))) ?></span></div>
                         </td>
                         <?php $mailQueue = max(0, (int) ($row['mail_queue_total'] ?? 0)); ?>
                         <td data-label="Queue" class="font-mono"><?= e((string) $mailQueue) ?></td>

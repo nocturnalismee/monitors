@@ -46,12 +46,12 @@
         <div class="card-header bg-surface-2 border-soft">
             <form method="get" class="row g-2 align-items-end">
                 <div class="col-md-5 col-lg-4">
-                    <label class="form-label">Search</label>
-                    <input class="form-control" name="q" placeholder="IP address or label" value="<?= e($q) ?>">
+                    <label class="form-label" for="ip-rep-q">Search</label>
+                    <input id="ip-rep-q" class="form-control" name="q" placeholder="IP address or label" value="<?= e($q) ?>">
                 </div>
                 <div class="col-md-4 col-lg-3">
-                    <label class="form-label">Status</label>
-                    <select class="form-select" name="status">
+                    <label class="form-label" for="ip-rep-status">Status</label>
+                    <select id="ip-rep-status" class="form-select" name="status">
                         <?php foreach (['all', 'clean', 'listed', 'unknown', 'paused'] as $opt): ?>
                             <option value="<?= e($opt) ?>" <?= $statusFilter === $opt ? 'selected' : '' ?>><?= e(strtoupper($opt)) ?></option>
                         <?php endforeach; ?>

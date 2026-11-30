@@ -77,7 +77,7 @@
                             <span class="monitors-auth-badge-indicator" aria-hidden="true">
                                 <span class="monitors-auth-dot"></span><span class="monitors-auth-dot"></span><span class="monitors-auth-dot"></span>
                             </span>
-                            <button class="monitors-auth-eye-btn" type="button" data-password-toggle="login-password" aria-label="Show password" title="Show password">
+                            <button class="monitors-auth-eye-btn" type="button" data-password-toggle="login-password" aria-label="View password" title="View password">
                                 <span class="monitors-auth-eye-text">VIEW</span>
                             </button>
                         </div>
@@ -138,18 +138,3 @@
 <?php if ($turnstileEnabled && turnstile_site_key() !== ''): ?>
     <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
 <?php endif; ?>
-<script<?= csp_nonce_attr() ?>>
-document.addEventListener('DOMContentLoaded', function() {
-    var eyeBtn = document.querySelector('.monitors-auth-eye-btn');
-    if (!eyeBtn) return;
-    eyeBtn.addEventListener('click', function() {
-        var inp = document.getElementById(eyeBtn.getAttribute('data-password-toggle'));
-        var txt = eyeBtn.querySelector('.monitors-auth-eye-text');
-        if (inp && txt) {
-            setTimeout(function() {
-                txt.textContent = inp.type === 'text' ? 'HIDE' : 'VIEW';
-            }, 10);
-        }
-    });
-});
-</script>

@@ -49,7 +49,7 @@ $exportTypeLabels = [
             <h2 class="h6 mb-0"><i class="ti ti-history me-1" aria-hidden="true"></i>Recent Export Jobs</h2>
             <span class="text-secondary small"><?= count($exportJobs) ?> job<?= count($exportJobs) === 1 ? '' : 's' ?></span>
         </div>
-        <div class="table-responsive">
+        <div class="table-responsive table-scroll" tabindex="0" role="region" aria-label="Export jobs">
             <table class="table monitors-table table-hover mb-0 align-middle">
                 <thead><tr><th>ID</th><th>Dataset</th><th>Format</th><th>Status</th><th>Created</th><th>Action</th></tr></thead>
                 <tbody>

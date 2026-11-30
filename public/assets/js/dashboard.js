@@ -75,18 +75,18 @@ function renderServiceSummary(summary) {
     const parts = [];
     if (summary.down > 0) {
       parts.push(
-        `<span class="text-danger fw-semibold me-2"><i class="ti ti-arrow-down-circle me-1" aria-label="down"></i>${SM.escapeHtml(String(summary.down))}</span>`,
+        `<span class="text-danger fw-semibold me-2"><i class="ti ti-arrow-down-circle me-1" aria-hidden="true"></i><span class="visually-hidden">down </span>${SM.escapeHtml(String(summary.down))}</span>`,
       );
     }
     if (summary.unknown > 0) {
       parts.push(
-        `<span class="text-warning fw-semibold"><i class="ti ti-help-circle me-1" aria-label="unknown"></i>${SM.escapeHtml(String(summary.unknown))}</span>`,
+        `<span class="text-warning fw-semibold"><i class="ti ti-help-circle me-1" aria-hidden="true"></i><span class="visually-hidden">unknown </span>${SM.escapeHtml(String(summary.unknown))}</span>`,
       );
     }
     return parts.join("");
   }
 
-  return `<span class="text-success fw-semibold"><i class="ti ti-arrow-up-circle me-1" aria-label="up"></i>${SM.escapeHtml(String(summary.up))}</span>`;
+  return `<span class="text-success fw-semibold"><i class="ti ti-arrow-up-circle me-1" aria-hidden="true"></i><span class="visually-hidden">up </span>${SM.escapeHtml(String(summary.up))}</span>`;
 }
 
 function updateAdminSummaryCards(servers) {
@@ -128,13 +128,13 @@ function updateStaleHint(text, isError) {
   }
 }
 
-function renderAdminRowCells(s) {
+function renderAdminRowCells(s, detailUrl) {
   const serviceSummary = normalizeServiceSummaryForServerStatus(
     formatServiceSummary(s.services_summary || {}),
     String(s.status || ""),
   );
   return `
-    <td data-label="Server"><span class="table-cell-truncate" title="${SM.escapeHtml(String(s.name ?? ""))}">${SM.escapeHtml(s.name)}</span></td>
+    <td data-label="Server"><a class="dashboard-row-name text-reset text-decoration-none" href="${SM.escapeHtml(String(detailUrl || ""))}"><span class="table-cell-truncate" title="${SM.escapeHtml(String(s.name ?? ""))}">${SM.escapeHtml(s.name)}</span></a></td>
     <td data-label="Location">${SM.escapeHtml(s.location ?? "-")}</td>
     <td data-label="Uptime" class="font-mono">${SM.escapeHtml(formatUptime(s.uptime))}</td>
     <td data-label="CPU">
@@ -148,8 +148,8 @@ function renderAdminRowCells(s) {
     <td data-label="Panel" class="d-none d-xl-table-cell">${SM.panelBrandChip(s.panel_profile)}</td>
     <td data-label="Services">${renderServiceSummary(serviceSummary)}</td>
     <td data-label="NET">
-      <div class="net-line"><i class="ti ti-arrow-down" aria-label="In"></i> <span class="font-mono">${SM.escapeHtml(SM.formatBps(s.network_in_bps))}</span></div>
-      <div class="net-line text-secondary"><i class="ti ti-arrow-up" aria-label="Out"></i> <span class="font-mono">${SM.escapeHtml(SM.formatBps(s.network_out_bps))}</span></div>
+      <div class="net-line"><i class="ti ti-arrow-down" aria-hidden="true"></i><span class="visually-hidden">In </span> <span class="font-mono">${SM.escapeHtml(SM.formatBps(s.network_in_bps))}</span></div>
+      <div class="net-line text-secondary"><i class="ti ti-arrow-up" aria-hidden="true"></i><span class="visually-hidden">Out </span> <span class="font-mono">${SM.escapeHtml(SM.formatBps(s.network_out_bps))}</span></div>
     </td>
     <td data-label="Queue" class="font-mono">${SM.escapeHtml(SM.formatMailQueue(s.mail_mta, s.mail_queue_total))}</td>
     <td data-label="Status"><span class="badge ${SM.statusClass(s.status)} text-uppercase">${SM.escapeHtml(s.status ?? "pending")}</span></td>
@@ -199,13 +199,7 @@ function syncAdminTableRows(tableBody, servers) {
     row.classList.add("dashboard-row-link");
     row.dataset.serverStatus = String(s.status || "pending");
     row.dataset.serverSearch = `${s.name || ""} ${s.label || ""} ${s.host || ""} ${s.location || ""} ${s.provider || ""} ${s.type || ""} ${s.panel_profile || ""}`.toLowerCase();
-    row.setAttribute("tabindex", "0");
-    row.setAttribute("role", "link");
-    row.setAttribute(
-      "aria-label",
-      `Open details for ${String(s.name ?? "server")}`,
-    );
-    const nextHtml = renderAdminRowCells(s);
+    const nextHtml = renderAdminRowCells(s, row.getAttribute("data-detail-url"));
     if (row.dataset.renderedHtml !== nextHtml) {
       if (!row.hasChildNodes()) {
         row.innerHTML = nextHtml;

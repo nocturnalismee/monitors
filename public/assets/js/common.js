@@ -154,14 +154,14 @@ window.Monitors = window.Monitors || {};
     if (down > 0 || unknown > 0) {
       let html = "";
       if (down > 0) {
-        html += `<span class="service-state text-danger"><i class="ti ti-arrow-down-circle" aria-label="down"></i><span class="font-mono">${ns.escapeHtml(String(down))}</span></span>`;
+        html += `<span class="service-state text-danger"><i class="ti ti-arrow-down-circle" aria-hidden="true"></i><span class="visually-hidden">down </span><span class="font-mono">${ns.escapeHtml(String(down))}</span></span>`;
       }
       if (unknown > 0) {
-        html += `<span class="service-state text-warning"><i class="ti ti-help-circle" aria-label="unknown"></i><span class="font-mono">${ns.escapeHtml(String(unknown))}</span></span>`;
+        html += `<span class="service-state text-warning"><i class="ti ti-help-circle" aria-hidden="true"></i><span class="visually-hidden">unknown </span><span class="font-mono">${ns.escapeHtml(String(unknown))}</span></span>`;
       }
       return html;
     }
-    return `<span class="service-state text-success"><i class="ti ti-arrow-up-circle" aria-label="up"></i><span class="font-mono">${ns.escapeHtml(String(up))}</span></span>`;
+    return `<span class="service-state text-success"><i class="ti ti-arrow-up-circle" aria-hidden="true"></i><span class="visually-hidden">up </span><span class="font-mono">${ns.escapeHtml(String(up))}</span></span>`;
   };
 
   // Visibility-aware polling with overlap protection and exponential backoff.
@@ -439,8 +439,10 @@ window.Monitors = window.Monitors || {};
         if (!input) return;
         const isPassword = input.type === "password";
         input.type = isPassword ? "text" : "password";
-        button.setAttribute("aria-label", isPassword ? "Hide password" : "Show password");
-        button.setAttribute("title", isPassword ? "Hide password" : "Show password");
+        button.setAttribute("aria-label", isPassword ? "Hide password" : "View password");
+        button.setAttribute("title", isPassword ? "Hide password" : "View password");
+        const text = button.querySelector(".monitors-auth-eye-text");
+        if (text) text.textContent = isPassword ? "HIDE" : "VIEW";
         const icon = button.querySelector("i");
         if (icon) icon.className = isPassword ? "ti ti-eye-off" : "ti ti-eye";
       });

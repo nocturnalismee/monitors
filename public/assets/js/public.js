@@ -177,8 +177,8 @@ function renderPublicRowCells(s) {
     <td data-label="Panel">${SM.panelBrandChip(s.panel_profile, "public-panel-chip")}</td>
     <td data-label="Services"><div class="service-summary">${SM.renderServiceSummary(s)}</div></td>
     <td data-label="NET">
-      <div class="net-line"><i class="ti ti-arrow-down" aria-label="In"></i><span class="font-mono">${SM.escapeHtml(SM.formatBps(s.network_in_bps))}</span></div>
-      <div class="net-line text-secondary"><i class="ti ti-arrow-up" aria-label="Out"></i><span class="font-mono">${SM.escapeHtml(SM.formatBps(s.network_out_bps))}</span></div>
+      <div class="net-line"><i class="ti ti-arrow-down" aria-hidden="true"></i><span class="visually-hidden">In </span><span class="font-mono">${SM.escapeHtml(SM.formatBps(s.network_in_bps))}</span></div>
+      <div class="net-line text-secondary"><i class="ti ti-arrow-up" aria-hidden="true"></i><span class="visually-hidden">Out </span><span class="font-mono">${SM.escapeHtml(SM.formatBps(s.network_out_bps))}</span></div>
     </td>
     <td class="font-mono" data-label="Queue">${SM.escapeHtml(SM.formatMailQueue(s.mail_mta, s.mail_queue_total))}</td>
   `;

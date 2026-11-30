@@ -231,6 +231,10 @@ samp,
   letter-spacing: -0.015em;
 }
 
+code {
+  color: var(--sv-accent);
+}
+
 .monitors-sidebar {
   position: fixed;
   inset: 0 auto 0 0;
@@ -1132,6 +1136,12 @@ th.is-sorted .sort-icon {
   background: color-mix(in srgb, var(--sv-accent) 18%, transparent);
   box-shadow: inset 0 -2px 0
     color-mix(in srgb, var(--sv-accent) 55%, transparent);
+}
+
+/* Bootstrap's .nav-pills .nav-link.active outranks .settings-tab.active. */
+.settings-tabs .nav-link.active {
+  color: var(--sv-text) !important;
+  background-color: color-mix(in srgb, var(--sv-accent) 18%, transparent) !important;
 }
 
 .settings-section-intro {
@@ -2850,6 +2860,11 @@ body:has(.admin-page) {
   overflow: hidden;
 }
 
+.table-responsive.table-scroll {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
 .page-link {
   background: var(--sv-surface);
   color: var(--sv-text);
@@ -3736,7 +3751,7 @@ body.sidebar-collapsed .sidebar-section-title .sidebar-label {
   --monitors-auth-border-subtle: rgba(255, 255, 255, 0.05);
   --monitors-auth-text: #f4f4f5;
   --monitors-auth-text-muted: #71717a;
-  --monitors-auth-text-dim: #52525b;
+  --monitors-auth-text-dim: #a1a1aa;
   --monitors-auth-accent: #22c55e;
   --monitors-auth-btn-bg: #ece8df;
   --monitors-auth-btn-text: #09090b;
@@ -3753,7 +3768,7 @@ body.sidebar-collapsed .sidebar-section-title .sidebar-label {
   --monitors-auth-border-subtle: rgba(0, 0, 0, 0.06);
   --monitors-auth-text: #09090b;
   --monitors-auth-text-muted: #71717a;
-  --monitors-auth-text-dim: #a1a1aa;
+  --monitors-auth-text-dim: #52525b;
   --monitors-auth-accent: #16a34a;
   --monitors-auth-btn-bg: #111215;
   --monitors-auth-btn-text: #f8f7f2;
@@ -4144,6 +4159,11 @@ body.sidebar-collapsed .sidebar-section-title .sidebar-label {
   background: transparent;
   border: none;
   padding: 0;
+  min-width: 24px;
+  min-height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   font-family: var(--sv-font-mono);
   font-size: 0.68rem;
   font-weight: 600;
@@ -4156,6 +4176,13 @@ body.sidebar-collapsed .sidebar-section-title .sidebar-label {
 
 .monitors-auth-eye-btn:hover {
   color: var(--monitors-auth-text);
+}
+
+@media (pointer: coarse) {
+  .monitors-auth-eye-btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
 }
 
 /* Submit Button */
@@ -4218,6 +4245,7 @@ body.sidebar-collapsed .sidebar-section-title .sidebar-label {
 
 .monitors-auth-sec-code {
   color: var(--monitors-auth-text-dim);
+  font-size: 0.75rem;
 }
 
 @media (max-width: 900px) {
@@ -4414,4 +4442,17 @@ body.sidebar-collapsed .sidebar-section-title .sidebar-label {
 .table-responsive[data-ui-table]:focus-visible {
   outline: 2px solid var(--sv-accent);
   outline-offset: 2px;
+}
+
+/* Dashboard row name is the real link; keep its hit target reachable. */
+.dashboard-row-name {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+}
+
+@media (pointer: coarse) {
+  .dashboard-row-name {
+    min-height: 44px;
+  }
 }

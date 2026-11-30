@@ -129,13 +129,13 @@
                         <td>
                             <?php if ($downCount > 0 || $unknownCount > 0): ?>
                                 <?php if ($downCount > 0): ?>
-                                    <span class="text-danger fw-semibold me-2"><i class="ti ti-arrow-down-circle me-1" aria-label="down"></i><?= e((string) $downCount) ?></span>
+                                    <span class="text-danger fw-semibold me-2"><i class="ti ti-arrow-down-circle me-1" aria-hidden="true"></i><span class="visually-hidden">down </span><?= e((string) $downCount) ?></span>
                                 <?php endif; ?>
                                 <?php if ($unknownCount > 0): ?>
-                                    <span class="text-warning fw-semibold"><i class="ti ti-help-circle me-1" aria-label="unknown"></i><?= e((string) $unknownCount) ?></span>
+                                    <span class="text-warning fw-semibold"><i class="ti ti-help-circle me-1" aria-hidden="true"></i><span class="visually-hidden">unknown </span><?= e((string) $unknownCount) ?></span>
                                 <?php endif; ?>
                             <?php else: ?>
-                                <span class="text-success fw-semibold"><i class="ti ti-arrow-up-circle me-1" aria-label="up"></i><?= e((string) $upCount) ?></span>
+                                <span class="text-success fw-semibold"><i class="ti ti-arrow-up-circle me-1" aria-hidden="true"></i><span class="visually-hidden">up </span><?= e((string) $upCount) ?></span>
                             <?php endif; ?>
                         </td>
                         <td><?= e(maintenance_display_text($row)) ?></td>
