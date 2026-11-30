@@ -214,6 +214,10 @@ try {
         $pdo = db();
         $pdo->beginTransaction();
         try {
+            // Public status visibility (P1-7) returns 404 for unknown/inactive
+            // servers, so the controller wiring case needs a real active row.
+            $pdo->prepare('INSERT INTO servers (id, name, active) VALUES (1, :name, 1) ON DUPLICATE KEY UPDATE active = 1')
+                ->execute([':name' => 'history-fixture']);
             for ($i = 0; $i < 3; $i++) {
                 $ts = date('Y-m-d H:i:s', time() - $i * 60);
                 $pdo->prepare('INSERT INTO metrics (server_id, recorded_at, uptime, ram_total, ram_used, hdd_total, hdd_used, cpu_load, network_in_bps, network_out_bps, mail_mta, mail_queue_total) VALUES (1, ?, 100, 1000, 500, 2000, 1000, 1.5, 100, 50, \'postfix\', 3)')->execute([$ts]);
