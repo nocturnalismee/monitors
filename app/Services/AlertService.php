@@ -92,6 +92,25 @@ final class AlertService
         return true;
     }
 
+    /**
+     * Advisory lock name for one alert slot (server, or global when $serverId
+     * is 0, plus alert type). Hashed to stay under the 64-character GET_LOCK
+     * limit for long alert types such as service_down_<key>.
+     */
+    public static function alertLockName(int $serverId, string $alertType): string
+    {
+        return 'alert:' . substr(hash('sha256', $serverId . ':' . $alertType), 0, 40);
+    }
+
+    /**
+     * Returns the created alert_logs.id, or null when suppressed by cooldown,
+     * when another worker holds the advisory lock, or when the write failed.
+     * Callers that ignore the return value keep working unchanged.
+     *
+     * Must be called outside any transaction: the advisory lock is a session
+     * lock that survives until this function releases it, so it is released
+     * in a finally that spans the whole acquire → commit window.
+     */
     public static function create(
         ?int $serverId,
         string $alertType,
@@ -99,19 +118,63 @@ final class AlertService
         string $title,
         string $message,
         array $context = []
-    ): void {
+    ): ?int {
         $settings = settings_get_all();
         $cooldownMinutes = max(0, (int) ($settings['alert_cooldown_minutes'] ?? '30'));
 
-        if (self::inCooldown($serverId, $alertType, $cooldownMinutes)) {
-            return;
+        $pdo = db();
+        if ($pdo->inTransaction()) {
+            // beginTransaction() would throw, and rolling back would discard
+            // the caller's work. Refuse instead and let the caller retry.
+            error_log('AlertService::create called inside an active transaction; refusing');
+            return null;
         }
 
-        // Outbox: alert row + queue rows commit atomically so a crash
-        // between them can neither lose nor duplicate the notification.
-        $pdo = db();
-        $pdo->beginTransaction();
+        // The cooldown check and the insert must happen under one lock, or two
+        // workers can both read "no recent alert" and insert duplicates. Only
+        // the acquiring function releases it: every return/throw below passes
+        // through the finally.
+        $lockName = self::alertLockName($serverId ?? 0, $alertType);
+        $lockAcquired = false;
+        $alertId = 0;
         try {
+            // GET_LOCK returns 1 = acquired, 0 = timeout, NULL = error.
+            $lockStmt = $pdo->prepare('SELECT GET_LOCK(:name, 2) AS acquired');
+            $lockStmt->execute([':name' => $lockName]);
+            $lockRow = $lockStmt->fetch();
+            $lockResult = $lockRow === false ? null : ($lockRow['acquired'] ?? null);
+
+            if ($lockResult === null) {
+                error_log('AlertService::create GET_LOCK error name=' . $lockName
+                    . ' server_id=' . ($serverId ?? 'null')
+                    . ' alert_type=' . $alertType);
+                return null;
+            }
+            if (!is_numeric($lockResult)) {
+                error_log('AlertService::create GET_LOCK returning non-numeric result name=' . $lockName
+                    . ' value=' . var_export($lockResult, true)
+                    . ' server_id=' . ($serverId ?? 'null')
+                    . ' alert_type=' . $alertType);
+                return null;
+            }
+            if ((int) $lockResult !== 1) {
+                // Another worker is creating this alert right now; it will win
+                // the cooldown race, so skipping here does not lose an alert.
+                error_log('AlertService::create lock timeout name=' . $lockName
+                    . ' server_id=' . ($serverId ?? 'null')
+                    . ' alert_type=' . $alertType);
+                return null;
+            }
+            $lockAcquired = true;
+
+            if (self::inCooldown($serverId, $alertType, $cooldownMinutes)) {
+                return null;
+            }
+
+            // Outbox: alert row + queue rows commit atomically so a crash
+            // between them can neither lose nor duplicate the notification.
+            $pdo->beginTransaction();
+
             db_exec(
                 'INSERT INTO alert_logs
             (server_id, alert_type, severity, title, message, context_json, sent_email, sent_telegram, created_at)
@@ -149,12 +212,18 @@ final class AlertService
                 }
             }
             $pdo->commit();
-        } catch (\Throwable $e) {
+        } catch (Throwable $e) {
+            // We own the transaction here (create() refuses to run inside one),
+            // so a rollback only ever discards our own partial write.
             if ($pdo->inTransaction()) {
                 $pdo->rollBack();
             }
             error_log('AlertService::create failed, rolled back: ' . $e->getMessage());
-            return;
+            return null;
+        } finally {
+            if ($lockAcquired) {
+                self::releaseLock($pdo, $lockName);
+            }
         }
 
         if (!self::deliveryQueueAvailable()) {
@@ -165,6 +234,24 @@ final class AlertService
             error_log('AlertService::create alert_id=' . $alertId . ' has no delivery queue table; run migrations');
         }
         invalidate_alert_cache();
+
+        return $alertId;
+    }
+
+    /**
+     * Best-effort advisory lock release. Called only by the function that
+     * acquired the lock; releasing a lock this session does not own is a
+     * harmless no-op.
+     */
+    private static function releaseLock(\PDO $pdo, string $lockName): void
+    {
+        try {
+            $stmt = $pdo->prepare('SELECT RELEASE_LOCK(:name)');
+            $stmt->execute([':name' => $lockName]);
+            $stmt->fetch();
+        } catch (Throwable $e) {
+            error_log('AlertService::create release lock failed name=' . $lockName . ': ' . $e->getMessage());
+        }
     }
 
     /**

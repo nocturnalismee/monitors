@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use Throwable;
+
 final class PingService
 {
     public static function ping_normalize_target(string $target): string
@@ -250,62 +252,101 @@ final class PingService
         return $stmt->fetchAll();
     }
 
+    /**
+     * Record one probe result and advance the monitor state atomically, so
+     * concurrent checks cannot lose a failure-count increment or a status edge.
+     *
+     * Precondition: must be called outside any active transaction. The state
+     * read-modify-write runs in its own transaction here, and rolling that back
+     * must never discard a caller's work.
+     *
+     * @throws RuntimeException when called inside an active transaction
+     * @throws Throwable when the database write fails (the transaction is rolled back first)
+     */
     public static function ping_record_check(int $monitorId, array $probe, int $failureThreshold): array
     {
         $failureThreshold = max(1, min(10, $failureThreshold));
-        $previous = db_one(
-            'SELECT last_status, consecutive_failures
-             FROM ping_monitor_states
-             WHERE monitor_id = :monitor_id
-             LIMIT 1',
-            [':monitor_id' => $monitorId]
-        );
-        $prevStatus = strtolower((string) ($previous['last_status'] ?? 'unknown'));
-        $prevFailures = max(0, (int) ($previous['consecutive_failures'] ?? 0));
-
         $probeStatus = (string) ($probe['status'] ?? 'down');
         $latencyMs = isset($probe['latency_ms']) ? (float) $probe['latency_ms'] : null;
         $error = trim((string) ($probe['error'] ?? ''));
         $error = $error !== '' ? substr($error, 0, 255) : null;
 
-        $consecutiveFailures = $probeStatus === 'up' ? 0 : ($prevFailures + 1);
-        $currentStatus = $probeStatus === 'up'
-            ? 'up'
-            : ($consecutiveFailures >= $failureThreshold ? 'down' : 'unknown');
+        // Read-modify-write on ping_monitor_states must be serialized, or two
+        // overlapping checks both read the same consecutive_failures and the
+        // failure counter (or the last_change_at edge) is lost.
+        $pdo = db();
+        if ($pdo->inTransaction()) {
+            throw new RuntimeException('ping_record_check must not be called inside an active transaction');
+        }
+        $prevStatus = 'unknown';
+        $prevFailures = 0;
+        $consecutiveFailures = 0;
+        $currentStatus = $probeStatus === 'up' ? 'up' : 'unknown';
 
-        db_exec(
-            'INSERT INTO ping_checks (monitor_id, status, latency_ms, error_message, checked_at)
-             VALUES (:monitor_id, :status, :latency_ms, :error_message, NOW())',
-            [
-                ':monitor_id' => $monitorId,
-                ':status' => $probeStatus === 'up' ? 'up' : 'down',
-                ':latency_ms' => $latencyMs,
-                ':error_message' => $error,
-            ]
-        );
+        $pdo->beginTransaction();
+        try {
+            // FOR UPDATE needs a row to lock: materialize it first.
+            db_exec(
+                'INSERT INTO ping_monitor_states (monitor_id) VALUES (:monitor_id)
+                 ON DUPLICATE KEY UPDATE monitor_id = monitor_id',
+                [':monitor_id' => $monitorId]
+            );
+            $previous = db_one(
+                'SELECT last_status, consecutive_failures
+                 FROM ping_monitor_states
+                 WHERE monitor_id = :monitor_id
+                 FOR UPDATE',
+                [':monitor_id' => $monitorId]
+            );
+            $prevStatus = strtolower((string) ($previous['last_status'] ?? 'unknown'));
+            $prevFailures = max(0, (int) ($previous['consecutive_failures'] ?? 0));
 
-        db_exec(
-            'INSERT INTO ping_monitor_states (
-                monitor_id, last_status, consecutive_failures, last_latency_ms, last_error, last_checked_at, last_change_at, updated_at
-             ) VALUES (
-                :monitor_id, :last_status, :consecutive_failures, :last_latency_ms, :last_error, NOW(), NOW(), NOW()
-             )
-             ON DUPLICATE KEY UPDATE
-                last_status = VALUES(last_status),
-                consecutive_failures = VALUES(consecutive_failures),
-                last_latency_ms = VALUES(last_latency_ms),
-                last_error = VALUES(last_error),
-                last_checked_at = NOW(),
-                last_change_at = IF(last_status <> VALUES(last_status), NOW(), last_change_at),
-                updated_at = NOW()',
-            [
-                ':monitor_id' => $monitorId,
-                ':last_status' => $currentStatus,
-                ':consecutive_failures' => $consecutiveFailures,
-                ':last_latency_ms' => $latencyMs,
-                ':last_error' => $error,
-            ]
-        );
+            $consecutiveFailures = $probeStatus === 'up' ? 0 : ($prevFailures + 1);
+            $currentStatus = $probeStatus === 'up'
+                ? 'up'
+                : ($consecutiveFailures >= $failureThreshold ? 'down' : 'unknown');
+
+            db_exec(
+                'INSERT INTO ping_checks (monitor_id, status, latency_ms, error_message, checked_at)
+                 VALUES (:monitor_id, :status, :latency_ms, :error_message, NOW())',
+                [
+                    ':monitor_id' => $monitorId,
+                    ':status' => $probeStatus === 'up' ? 'up' : 'down',
+                    ':latency_ms' => $latencyMs,
+                    ':error_message' => $error,
+                ]
+            );
+
+            db_exec(
+                'INSERT INTO ping_monitor_states (
+                    monitor_id, last_status, consecutive_failures, last_latency_ms, last_error, last_checked_at, last_change_at, updated_at
+                 ) VALUES (
+                    :monitor_id, :last_status, :consecutive_failures, :last_latency_ms, :last_error, NOW(), NOW(), NOW()
+                 )
+                 ON DUPLICATE KEY UPDATE
+                    last_status = VALUES(last_status),
+                    consecutive_failures = VALUES(consecutive_failures),
+                    last_latency_ms = VALUES(last_latency_ms),
+                    last_error = VALUES(last_error),
+                    last_checked_at = NOW(),
+                    last_change_at = IF(last_status <> VALUES(last_status), NOW(), last_change_at),
+                    updated_at = NOW()',
+                [
+                    ':monitor_id' => $monitorId,
+                    ':last_status' => $currentStatus,
+                    ':consecutive_failures' => $consecutiveFailures,
+                    ':last_latency_ms' => $latencyMs,
+                    ':last_error' => $error,
+                ]
+            );
+
+            $pdo->commit();
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $e;
+        }
 
         return [
             'previous_status' => $prevStatus,
