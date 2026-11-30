@@ -153,6 +153,14 @@ final class Cache
         self::delete('status:list');
         self::delete('status:list:active');
         self::delete('status:list:all');
+        // Visibility-namespaced list keys (P1-7). Single-server keys carry the
+        // version suffix and are orphaned by the bump below.
+        self::delete('status:list:public:active');
+        self::delete('status:list:auth:active');
+        self::delete('status:list:auth:all');
+        // Defense-in-depth: PushDiskController deletes this key explicitly; the
+        // delete here only covers callers that invalidate without that step.
+        self::delete('status:disk_summary:public:active');
         if ($serverId !== null) {
             self::bumpVersion('status:sver:' . $serverId);
         } else {

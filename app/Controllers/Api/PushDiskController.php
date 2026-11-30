@@ -181,6 +181,10 @@ final class PushDiskController
 
         cache_delete('status:disk_summary:all');
         cache_delete('status:disk_summary:active');
+        // Anonymous /api/status?disk_summary=1 writes its own visibility key
+        // (P1-7), so drop it explicitly rather than relying on the implicit
+        // delete inside invalidate_status_cache() (defense-in-depth only).
+        cache_delete('status:disk_summary:public:active');
         invalidate_status_cache($serverId);
 
         if ($accepted === 0) {

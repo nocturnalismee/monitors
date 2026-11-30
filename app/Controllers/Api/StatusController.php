@@ -22,6 +22,10 @@ final class StatusController
             api_rate_limit_exceeded();
         }
         $statusOnlineMinutes = max(1, (int) setting_get('alert_down_minutes'));
+        // P1-7: anonymous callers get a public projection (no host, active
+        // servers only); logged-in callers get the full operational view.
+        $authenticated = is_logged_in();
+        $scope = $authenticated ? 'auth' : 'public';
 
         $rawId = $request->query('id');
         $serverId = $rawId !== null ? (int) $rawId : null;
@@ -34,8 +38,10 @@ final class StatusController
                 return Response::json([]);
             }
 
-            $includeInactive = (string) $request->query('include_inactive', '') === '1';
-            $cacheKey = $includeInactive ? 'status:disk_summary:all' : 'status:disk_summary:active';
+            $includeInactive = $authenticated && (string) $request->query('include_inactive', '') === '1';
+            $cacheKey = $authenticated
+                ? ($includeInactive ? 'status:disk_summary:all' : 'status:disk_summary:active')
+                : 'status:disk_summary:public:active';
             $cached = cache_get($cacheKey);
             if (is_array($cached)) {
                 return Response::json($cached);
@@ -83,6 +89,9 @@ final class StatusController
         }
 
         if ($serverId !== null && $serverId > 0 && $history !== null) {
+            if (!$authenticated && !$this->isServerActive($serverId)) {
+                return Response::json(['error' => 'Server not found'], 404);
+            }
             $historyKey = in_array($history, ['5m', '30m', '24h', '7d', '30d'], true) ? $history : '24h';
             // Snap to a fixed point set: bounds cache-key cardinality to 6
             // variants per (server, range) instead of every arbitrary value,
@@ -122,10 +131,10 @@ final class StatusController
         }
 
         if ($serverId !== null && $serverId > 0) {
-            $singleCacheKey = 'status:single:' . $serverId . status_cache_version($serverId);
+            $singleCacheKey = 'status:single:' . $serverId . ':' . $scope . status_cache_version($serverId);
             $singleCached = cache_get($singleCacheKey);
             if (is_array($singleCached) && isset($singleCached['id'])) {
-                return Response::json($singleCached);
+                return Response::json(self::filterPublicRow($singleCached, $authenticated));
             }
 
             $row = db_one(
@@ -138,6 +147,11 @@ final class StatusController
             );
 
             if ($row === null) {
+                return Response::json(['error' => 'Server not found'], 404);
+            }
+            // Anonymous callers may only read active servers; the cache row
+            // already carries `active`, so the check holds on cache hits too.
+            if (!$authenticated && (int) ($row['active'] ?? 0) !== 1) {
                 return Response::json(['error' => 'Server not found'], 404);
             }
 
@@ -166,14 +180,16 @@ final class StatusController
             $summaryMap = ServerListService::serviceSummaryMap([$serverId]);
             $row['services_summary'] = $summaryMap[$serverId] ?? ['up' => 0, 'down' => 0, 'unknown' => 0];
             cache_set($singleCacheKey, $row, cache_ttl('cache_ttl_status_single', 15));
-            return Response::json($row);
+            return Response::json(self::filterPublicRow($row, $authenticated));
         }
 
-        $includeInactive = (string) $request->query('include_inactive', '') === '1';
-        $listCacheKey = $includeInactive ? 'status:list:all' : 'status:list:active';
+        $includeInactive = $authenticated && (string) $request->query('include_inactive', '') === '1';
+        $listCacheKey = $authenticated
+            ? ($includeInactive ? 'status:list:auth:all' : 'status:list:auth:active')
+            : 'status:list:public:active';
         $listCached = cache_get($listCacheKey);
         if (is_array($listCached)) {
-            return Response::json($listCached);
+            return Response::json(self::filterPublicRows($listCached, $authenticated));
         }
 
         $rows = db_all(
@@ -188,6 +204,11 @@ final class StatusController
         $result = [];
         foreach ($rows as $row) {
             $sid = (int) $row['id'];
+            if (!$authenticated && (int) ($row['active'] ?? 0) !== 1) {
+                // Defense in depth: the public query is already active-only,
+                // so this can only fire if that WHERE clause ever regresses.
+                continue;
+            }
             $result[] = [
                 'id' => $sid,
                 'name' => $row['name'],
@@ -219,7 +240,53 @@ final class StatusController
         }
 
         cache_set($listCacheKey, $result, cache_ttl('cache_ttl_status_list', 15));
-        return Response::json($result);
+        return Response::json(self::filterPublicRows($result, $authenticated));
+    }
+
+    /**
+     * Public projection of a single /api/status row (P1-7).
+     *
+     * Anonymous callers must not learn a server's address, so `host` is
+     * dropped; every other documented public field (name, location,
+     * provider, metrics, service data) is preserved as-is.
+     *
+     * @param array<string, mixed> $row
+     * @return array<string, mixed>
+     */
+    public static function filterPublicRow(array $row, bool $authenticated): array
+    {
+        if (!$authenticated) {
+            unset($row['host']);
+        }
+        return $row;
+    }
+
+    /**
+     * Row-wise filterPublicRow() for the status list.
+     *
+     * @param array<int, array<string, mixed>> $rows
+     * @return array<int, array<string, mixed>>
+     */
+    public static function filterPublicRows(array $rows, bool $authenticated): array
+    {
+        if ($authenticated) {
+            return $rows;
+        }
+        $filtered = [];
+        foreach ($rows as $row) {
+            $filtered[] = self::filterPublicRow(is_array($row) ? $row : [], $authenticated);
+        }
+        return $filtered;
+    }
+
+    /** True only for an existing, active server (anonymous ?id=/history= gate). */
+    private function isServerActive(int $serverId): bool
+    {
+        $row = db_one(
+            'SELECT active FROM servers WHERE id = :id LIMIT 1',
+            [':id' => $serverId]
+        );
+        return $row !== null && (int) ($row['active'] ?? 0) === 1;
     }
 
     private function diskHealthTablesExist(): bool
