@@ -199,6 +199,38 @@ final class RetentionService
         return $totalDeleted;
     }
 
+    /**
+     * Drop X-Sample-Id dedup rows. Two days is far longer than any agent
+     * retry window, so an in-flight retry is never re-accepted.
+     */
+    public static function purge_ingest_dedup(int $keepDays = 2, int $batchSize = 5000): int
+    {
+        if (!self::retention_table_exists('ingest_dedup')) {
+            return 0;
+        }
+        $batchSize = max(1, min(5000, $batchSize));
+        $keepDays = max(1, $keepDays);
+        $totalDeleted = 0;
+
+        do {
+            $stmt = db()->prepare(
+                'DELETE FROM `ingest_dedup`
+                  WHERE `received_at` < NOW() - INTERVAL :days DAY
+                  LIMIT ' . $batchSize
+            );
+            $stmt->bindValue(':days', $keepDays, \PDO::PARAM_INT);
+            $stmt->execute();
+            $rowsDeleted = $stmt->rowCount();
+            $totalDeleted += $rowsDeleted;
+
+            if ($rowsDeleted > 0) {
+                usleep(50000);
+            }
+        } while ($rowsDeleted >= $batchSize);
+
+        return $totalDeleted;
+    }
+
     public static function purge_dead_delivery_queue(string $cutoff, int $batchSize = 5000): int
     {
         if (!self::retention_table_exists('alert_delivery_queue')) {
@@ -328,6 +360,7 @@ final class RetentionService
         $exportPurge = self::purge_export_jobs($cutoff);
         $ipRepChecks = self::purge_ip_reputation_checks($cutoff);
         $deadQueue = self::purge_dead_delivery_queue($cutoff);
+        $ingestDedup = self::purge_ingest_dedup();
 
         $result = [
             'cutoff_at' => $cutoff,
@@ -344,6 +377,7 @@ final class RetentionService
             'export_files_deleted' => $exportPurge['files'],
             'ip_rep_checks_deleted' => $ipRepChecks,
             'dead_queue_deleted' => $deadQueue,
+            'ingest_dedup_deleted' => $ingestDedup,
         ];
 
         monitors_log_info('Core retention cleanup complete', 'retention', $result);

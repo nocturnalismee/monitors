@@ -490,7 +490,7 @@ git commit -m "fix(p1-3): serialize alert creation and ping state updates"
 - Consumes: `$_SERVER['HTTP_X_SAMPLE_ID']`, `ServerStateService` (Task 1).
 - Produces:
   - tabel `ingest_dedup(server_id INT NOT NULL, sample_id CHAR(64) NOT NULL, received_at DATETIME NOT NULL, PRIMARY KEY(server_id, sample_id), INDEX idx_ingest_dedup_received(received_at))`;
-  - `App\Services\IngestService::recordSample(int $serverId, array $metricValues, ?string $sampleId): array` — mengembalikan `['metric_id' => int, 'duplicate' => bool]`; melempar `InvalidArgumentException` untuk `sample_id` tidak valid.
+  - `App\Services\IngestService::recordSample(int $serverId, array $metricValues, ?string $sampleId): array` — mengembalikan `['metric_id' => int, 'duplicate' => bool, 'recorded_at' => string]` (`recorded_at` = nilai yang benar-benar ditulis INSERT; untuk duplikat `metric_id = 0` dan `recorded_at` = timestamp respons tanpa tulis DB); melempar `InvalidArgumentException` untuk `sample_id` tidak valid.
 
 - [ ] **Step 1: Tulis test yang gagal**
 
@@ -521,7 +521,7 @@ CREATE TABLE IF NOT EXISTS ingest_dedup (
 
 Buat `app/Services/IngestService.php` dan pindahkan INSERT metrik + update pointer dari `PushController` ke `recordSample()`:
 - validasi `sample_id` dengan `/^[A-Za-z0-9._:-]{8,64}$/`; jika tidak valid → `InvalidArgumentException`;
-- jika `sample_id !== null`: `INSERT IGNORE INTO ingest_dedup ...`; jika `db_exec_count() === 0` → return `['metric_id' => 0, 'duplicate' => true]` tanpa insert metrik;
+- jika `sample_id !== null`: `INSERT IGNORE INTO ingest_dedup ...`; jika `db_exec_count() === 0` → return `['metric_id' => 0, 'duplicate' => true, 'recorded_at' => <timestamp respons>]` tanpa insert metrik;
 - INSERT metrics dengan `recorded_at` dari parameter/`date()`, lalu `ServerStateService::touchLatestMetric()`;
 - pertahankan logika kolom opsional (`ingest_lag_ms`, `panel_profile`, network/mail) dan sanitasi nilai yang sekarang ada di `PushController`; service tidak boleh menerima nilai mentah tanpa clamp;
 - commit/rollback dalam service; `PushController` hanya memanggil service dan memetakan `InvalidArgumentException` → 400, `duplicate` → 200 `{status:'ok', duplicate:true}`.
@@ -529,13 +529,23 @@ Buat `app/Services/IngestService.php` dan pindahkan INSERT metrik + update point
 
 - [ ] **Step 4: Update agent**
 
-Di ketiga script, sebelum loop pengiriman:
+Di ketiga script, buat ID **di dalam fungsi per-siklus** (`run_once()` / `main()`), bukan di level file — `daemon_loop` memanggil fungsi itu di subshell tiap siklus, jadi ID level file akan dipakai ulang selamanya dan semua push berikutnya ditolak sebagai duplikat. Override replay memakai nama berbeda (`MONITORS_SAMPLE_ID`), karena `local SAMPLE_ID` akan menutupi variabel global bernama sama:
 
 ```bash
-SAMPLE_ID="$(date -u +%Y%m%dT%H%M%SZ)-$$-${RANDOM}"
+new_sample_id() {
+  if [[ -n "${MONITORS_SAMPLE_ID:-}" ]]; then
+    printf '%s' "${MONITORS_SAMPLE_ID}"
+    return 0
+  fi
+  printf '%s-%s-%s' "$(date -u +%Y%m%dT%H%M%SZ)" "$$" "${RANDOM}"
+}
+
+# di dalam run_once() / main():
+local SAMPLE_ID
+SAMPLE_ID="$(new_sample_id)"
 ```
 
-Tambahkan header ke setiap panggilan curl: `-H "X-Sample-Id: $SAMPLE_ID"`. Pastikan retry manual dalam run yang sama memakai ID yang sama.
+Tambahkan header ke setiap panggilan curl: `-H "X-Sample-Id: $SAMPLE_ID"`. Pastikan retry manual dalam run yang sama memakai ID yang sama. Dijaga oleh `tests/agent_sample_id_test.sh`.
 
 - [ ] **Step 5: Bersihkan data dedup lama**
 

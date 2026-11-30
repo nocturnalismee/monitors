@@ -412,10 +412,28 @@ build_smartctl_json() {
   printf '%s' "${json}"
 }
 
+# ─────────────────────────────────────────────
+#  SAMPLE ID (idempotensi push)
+#  Satu ID per SAMPEL, dibuat di dalam main() supaya setiap eksekusi (cron
+#  maupun manual) dapat ID baru; retry dalam satu run memakai ID yang sama.
+#  Override untuk replay memakai MONITORS_SAMPLE_ID (bukan SAMPLE_ID, yang
+#  akan tertimpa `local`). Format cocok dengan /^[A-Za-z0-9._:-]{8,64}$/.
+# ─────────────────────────────────────────────
+new_sample_id() {
+  if [[ -n "${MONITORS_SAMPLE_ID:-}" ]]; then
+    printf '%s' "${MONITORS_SAMPLE_ID}"
+    return 0
+  fi
+  printf '%s-%s-%s' "$(date -u +%Y%m%dT%H%M%SZ)" "$$" "${RANDOM}"
+}
+
 main() {
   [[ -z "${SERVER_TOKEN}" || "${SERVER_TOKEN}" == "CHANGE_ME_TOKEN" ]] && die "SERVER_TOKEN belum dikonfigurasi"
 
   acquire_lock
+
+  local SAMPLE_ID
+  SAMPLE_ID="$(new_sample_id)"
 
   local disks_json source
   if disks_json="$(build_hdsentinel_json)"; then
@@ -455,6 +473,7 @@ EOF
     ${CURL_SSL_OPTIONS:+$CURL_SSL_OPTIONS} \
     -H "Content-Type: application/json" \
     -H "X-Server-Token: ${SERVER_TOKEN}" \
+    -H "X-Sample-Id: ${SAMPLE_ID}" \
     "${sign_headers[@]}" \
     -X POST -d "${payload}" \
     -w "\n%{http_code}" \

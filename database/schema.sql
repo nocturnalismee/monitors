@@ -329,6 +329,14 @@ CREATE TABLE IF NOT EXISTS ip_reputation_checks (
     INDEX idx_ip_rep_checks_time (checked_at)
 ) ENGINE=InnoDB;
 
+CREATE TABLE IF NOT EXISTS ingest_dedup (
+    server_id INT NOT NULL,
+    sample_id CHAR(64) NOT NULL,
+    received_at DATETIME NOT NULL,
+    PRIMARY KEY (server_id, sample_id),
+    INDEX idx_ingest_dedup_received (received_at)
+) ENGINE=InnoDB;
+
 CREATE TABLE IF NOT EXISTS worker_health (
     worker_name VARCHAR(50) NOT NULL PRIMARY KEY,
     last_state ENUM('running','ok','error') NOT NULL DEFAULT 'running',

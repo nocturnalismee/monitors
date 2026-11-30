@@ -725,9 +725,29 @@ collect_changes() {
 }
 
 # ─────────────────────────────────────────────
+#  SAMPLE ID (idempotensi push)
+#  Satu ID per SAMPEL, dibuat di dalam run_once() supaya tiap siklus daemon
+#  dapat ID baru (ID di level file akan dipakai ulang selamanya dan semua
+#  push berikutnya jadi duplikat). Retry manual dalam satu run memakai ID
+#  yang sama. Override untuk replay memakai MONITORS_SAMPLE_ID (bukan
+#  SAMPLE_ID, yang akan tertimpa `local`).
+#  Format cocok dengan /^[A-Za-z0-9._:-]{8,64}$/ di server.
+# ─────────────────────────────────────────────
+new_sample_id() {
+  if [[ -n "${MONITORS_SAMPLE_ID:-}" ]]; then
+    printf '%s' "${MONITORS_SAMPLE_ID}"
+    return 0
+  fi
+  printf '%s-%s-%s' "$(date -u +%Y%m%dT%H%M%SZ)" "$$" "${RANDOM}"
+}
+
+# ─────────────────────────────────────────────
 #  MAIN
 # ─────────────────────────────────────────────
 run_once() {
+  local SAMPLE_ID
+  SAMPLE_ID="$(new_sample_id)"
+
   # Kumpulkan semua metrik
   local uptime ram_total ram_used hdd_total hdd_used cpu_load
   local network_in_bps network_out_bps
@@ -850,6 +870,7 @@ EOF
     ${CURL_SSL_OPTIONS:+$CURL_SSL_OPTIONS} \
     -H "Content-Type: application/json" \
     -H "X-Server-Token: ${SERVER_TOKEN}" \
+    -H "X-Sample-Id: ${SAMPLE_ID}" \
     "${sign_headers[@]}" \
     -X POST -d "${payload}" \
     -w "\n%{http_code}" \

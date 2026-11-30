@@ -157,64 +157,28 @@ final class PushController
             'ingest_lag_ms' => $ingestLagMs,
         ];
 
-        $metricColumns = ['server_id', 'uptime', 'ram_total', 'ram_used', 'hdd_total', 'hdd_used', 'cpu_load'];
-        foreach (['network_in_bps', 'network_out_bps', 'mail_mta', 'mail_queue_total', 'panel_profile', 'ingest_lag_ms'] as $col) {
-            if (db_column_exists('metrics', $col)) {
-                $metricColumns[] = $col;
-            }
-        }
-
-        $metricPlaceholders = [];
-        $metricParams = [];
-        foreach ($metricColumns as $col) {
-            $ph = ':' . $col;
-            $metricPlaceholders[] = $ph;
-            $metricParams[$ph] = $metricValues[$col];
-        }
-        // One timestamp for the metric row, the latest-metric pointer, and the
-        // response: they must agree even when the request straddles a second.
-        $recordedAt = date('Y-m-d H:i:s');
-        $metricParams[':recorded_at'] = $recordedAt;
-        $ingestPdo = db();
-        $ingestPdo->beginTransaction();
+        // IngestService owns the metric INSERT, the latest-metric pointer
+        // update, and X-Sample-Id dedup in one transaction. The controller must
+        // not wrap it in a transaction of its own.
+        $sampleId = $request->header('X-Sample-Id');
+        $sampleId = is_string($sampleId) && trim($sampleId) !== '' ? trim($sampleId) : null;
         try {
-            db_exec(
-                'INSERT INTO metrics (' . implode(', ', $metricColumns) . ', recorded_at) VALUES (' . implode(', ', $metricPlaceholders) . ', :recorded_at)',
-                $metricParams
-            );
+            $ingest = \App\Services\IngestService::recordSample($serverId, $metricValues, $sampleId);
+        } catch (\InvalidArgumentException) {
+            json_response(['error' => 'Invalid X-Sample-Id'], 400);
         } catch (Throwable $e) {
-            if ($ingestPdo->inTransaction()) {
-                $ingestPdo->rollBack();
-            }
             error_log('push.php metrics insert failed server_id=' . $serverId . ' error=' . $e->getMessage());
             json_response(['error' => 'Failed to persist metrics'], 500);
         }
-        $metricId = (int) db()->lastInsertId();
 
-        // Move the latest_metric_id pointer in the same transaction as the
-        // insert. A failure here must roll the metric back: a stored sample
-        // with a stale pointer breaks every latest-metric JOIN until the next
-        // push, so the error is deliberately not swallowed.
-        if ($metricId > 0) {
-            try {
-                \App\Services\ServerStateService::touchLatestMetric($serverId, $metricId, $recordedAt);
-            } catch (Throwable $e) {
-                if ($ingestPdo->inTransaction()) {
-                    $ingestPdo->rollBack();
-                }
-                error_log('push.php latest metric update failed server_id=' . $serverId . ' error=' . $e->getMessage());
-                json_response(['error' => 'Failed to update latest metric pointer'], 500);
-            }
-        }
+        $metricId = (int) $ingest['metric_id'];
+        $recordedAt = (string) $ingest['recorded_at'];
 
-        try {
-            $ingestPdo->commit();
-        } catch (Throwable $e) {
-            if ($ingestPdo->inTransaction()) {
-                $ingestPdo->rollBack();
-            }
-            error_log('push.php ingest commit failed server_id=' . $serverId . ' error=' . $e->getMessage());
-            json_response(['error' => 'Failed to commit metrics'], 500);
+        // Replayed X-Sample-Id: nothing was written, but the agent still gets
+        // a 200 so its retry loop stops.
+        if ($ingest['duplicate'] === true) {
+            invalidate_status_cache($serverId);
+            return Response::json(['status' => 'ok', 'duplicate' => true, 'recorded_at' => $recordedAt], 200);
         }
 
         // Service samples + state upserts run AFTER the metric commit in a
@@ -279,7 +243,7 @@ final class PushController
         // evaluateServerThresholdAlerts(), evaluateCurrentServiceDownAlerts().
         invalidate_status_cache($serverId);
 
-        return Response::json(['status' => 'ok', 'recorded_at' => $recordedAt], 200);
+        return Response::json(['status' => 'ok', 'duplicate' => false, 'recorded_at' => $recordedAt], 200);
     }
 
     private static function dbTableExists(string $table): bool

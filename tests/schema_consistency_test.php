@@ -132,4 +132,18 @@ assertTrue(
     'schema.sql must include metrics composite primary key (id, recorded_at)'
 );
 
+// Migration parity: 20261128_ingest_dedup.sql
+assertTrue(
+    str_contains($schemaSql, 'create table if not exists ingest_dedup'),
+    'schema.sql must include ingest_dedup table for X-Sample-Id deduplication'
+);
+assertTrue(
+    str_contains($schemaSql, 'primary key (server_id, sample_id)'),
+    'schema.sql must include ingest_dedup primary key (server_id, sample_id)'
+);
+assertTrue(
+    str_contains($schemaSql, 'index idx_ingest_dedup_received (received_at)'),
+    'schema.sql must include ingest_dedup.idx_ingest_dedup_received'
+);
+
 echo "schema_consistency_test passed\n";

@@ -19,10 +19,21 @@ function source_text(string $relativePath): string
 }
 
 $push = source_text('app/Controllers/Api/PushController.php');
-assert_architecture(str_contains($push, 'beginTransaction()'), 'push ingest must start a transaction');
-assert_architecture(str_contains($push, '->commit()'), 'push ingest must commit a transaction');
+assert_architecture(str_contains($push, '->commit()'), 'push must commit its post-ingest service transaction');
 assert_architecture(str_contains($push, 'persistServiceStates'), 'push must batch service writes outside the metric transaction');
 assert_architecture(!str_contains($push, 'Failed to persist service metrics'), 'service write failure must be best-effort, never fail an already-committed ingest');
+
+// Metric ingest owns its transaction in IngestService, not in the controller:
+// a recordSample() call may only be preceded by the sample-id read, never by
+// a beginTransaction() in the same ingest block.
+$ingestService = source_text('app/Services/IngestService.php');
+assert_architecture(str_contains($ingestService, 'beginTransaction()'), 'metric ingest must start a transaction in IngestService');
+assert_architecture(str_contains($ingestService, 'touchLatestMetric('), 'the latest-metric pointer must move inside the ingest transaction');
+assert_architecture(
+    !str_contains($push, '$ingestPdo->beginTransaction()')
+        && str_contains($push, '$sampleId = $request->header(\'X-Sample-Id\');'),
+    'PushController must not wrap IngestService::recordSample in a transaction block (read the header, then call the service)'
+);
 
 $alerts = source_text('app/Services/AlertService.php');
 assert_architecture(str_contains($alerts, 'alert_delivery_queue'), 'alerts must enqueue delivery work');
