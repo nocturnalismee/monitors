@@ -347,9 +347,11 @@ CREATE TABLE IF NOT EXISTS alert_delivery_queue (
     available_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     last_error VARCHAR(500) DEFAULT NULL,
     delivered_at DATETIME DEFAULT NULL,
+    failed_at DATETIME NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE INDEX uq_alert_delivery_channel (alert_id, channel),
     INDEX idx_alert_delivery_pending (delivered_at, available_at),
+    INDEX idx_alert_queue_terminal (failed_at, delivered_at, available_at),
     CONSTRAINT fk_alert_delivery_alert FOREIGN KEY (alert_id) REFERENCES alert_logs(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 

@@ -5,6 +5,110 @@ namespace App\Console\Workers;
 
 final class AlertDeliveryWorker
 {
+    private const MAX_ATTEMPTS = 5;
+    private const CHANNELS = ['email', 'telegram'];
+    private const BACKOFF_SECONDS = [1 => 60, 2 => 300, 3 => 900, 4 => 3600];
+
+    /**
+     * Atomic claim: the single worker whose UPDATE wins owns this row. The
+     * 10-minute lease prevents a concurrent worker on another host from
+     * double-sending while the provider call is in flight. Crash-after-send
+     * may still duplicate once the lease expires — providers are at-least-once.
+     *
+     * `available_at <= NOW()` is what makes the loser a no-op: after the first
+     * claim the row is leased into the future, so a second worker that selected
+     * the same candidate before the lease landed fails the predicate. Without
+     * it the two autocommit statements serialize but both still match, and both
+     * workers send.
+     */
+    public static function claim(int $queueId): bool
+    {
+        if ($queueId <= 0) {
+            return false;
+        }
+
+        $claimed = db_exec_count(
+            'UPDATE alert_delivery_queue
+              SET attempts = attempts + 1,
+                  available_at = DATE_ADD(NOW(), INTERVAL 10 MINUTE),
+                  last_error = :claimed
+              WHERE id = :id
+                AND delivered_at IS NULL
+                AND failed_at IS NULL
+                AND available_at <= NOW()
+                AND attempts < :max_attempts',
+            [':claimed' => 'claimed by delivery worker', ':id' => $queueId, ':max_attempts' => self::MAX_ATTEMPTS]
+        );
+
+        return $claimed > 0;
+    }
+
+    public static function markDelivered(int $queueId): void
+    {
+        if ($queueId <= 0) {
+            return;
+        }
+
+        db_exec(
+            'UPDATE alert_delivery_queue
+              SET delivered_at = NOW(), last_error = NULL
+              WHERE id = :id
+                AND failed_at IS NULL',
+            [':id' => $queueId]
+        );
+    }
+
+    public static function markFailed(int $queueId, string $error): void
+    {
+        if ($queueId <= 0) {
+            return;
+        }
+
+        $row = db_one('SELECT attempts FROM alert_delivery_queue WHERE id = :id', [':id' => $queueId]);
+        if ($row === null) {
+            return;
+        }
+
+        $attempts = (int) $row['attempts'];
+        $error = mb_substr($error, 0, 500);
+
+        if ($attempts >= self::MAX_ATTEMPTS) {
+            db_exec(
+                'UPDATE alert_delivery_queue
+                  SET failed_at = NOW(), last_error = :error
+                  WHERE id = :id',
+                [':error' => $error, ':id' => $queueId]
+            );
+            return;
+        }
+
+        // Interval is built from the validated integer, never from raw input.
+        $delay = self::nextDelaySeconds($attempts);
+        db_exec(
+            'UPDATE alert_delivery_queue
+              SET available_at = DATE_ADD(NOW(), INTERVAL ' . $delay . ' SECOND),
+                  last_error = :error
+              WHERE id = :id',
+            [':error' => $error, ':id' => $queueId]
+        );
+    }
+
+    /**
+     * Exponential backoff for failed deliveries: 60, 300, 900, 3600 seconds.
+     * Attempts outside 1..4 clamp to the ends of the schedule.
+     */
+    public static function nextDelaySeconds(int $attempts): int
+    {
+        if ($attempts <= 1) {
+            return self::BACKOFF_SECONDS[1];
+        }
+        if ($attempts >= 4) {
+            return self::BACKOFF_SECONDS[4];
+        }
+
+        return self::BACKOFF_SECONDS[$attempts];
+    }
+
     public function run(): int
     {
         $workerName = 'alert_delivery';
@@ -23,6 +127,7 @@ final class AlertDeliveryWorker
                  FROM alert_delivery_queue q
                  INNER JOIN alert_logs a ON a.id = q.alert_id
                  WHERE q.delivered_at IS NULL
+                   AND q.failed_at IS NULL
                    AND q.available_at <= NOW()
                    AND q.attempts < 5
                  ORDER BY q.id ASC
@@ -39,25 +144,11 @@ final class AlertDeliveryWorker
                 $channel = (string) ($row['channel'] ?? '');
                 $title = (string) ($row['title'] ?? 'monitors alert');
                 $message = (string) ($row['message'] ?? '');
-                if ($queueId <= 0 || !in_array($channel, ['email', 'telegram'], true)) {
+                if ($queueId <= 0 || !in_array($channel, self::CHANNELS, true)) {
                     continue;
                 }
 
-                // Atomic claim: only the worker whose UPDATE wins (rowCount 1)
-                // owns this row. The 10-minute lease prevents a concurrent
-                // worker on another host from double-sending while we call
-                // the provider. Crash-after-send may still duplicate once
-                // the lease expires — providers are at-least-once.
-                $claimed = db_exec_count(
-                    "UPDATE alert_delivery_queue
-                      SET available_at = DATE_ADD(NOW(), INTERVAL 10 MINUTE),
-                          last_error = 'claimed by delivery worker'
-                      WHERE id = :id
-                        AND delivered_at IS NULL
-                        AND attempts < 5",
-                    [':id' => $queueId]
-                );
-                if ($claimed !== 1) {
+                if (!self::claim($queueId)) {
                     continue;
                 }
 
@@ -68,18 +159,11 @@ final class AlertDeliveryWorker
 
                 if ($ok) {
                     $delivered++;
+                    self::markDelivered($queueId);
                     $column = $channel === 'email' ? 'sent_email' : 'sent_telegram';
-                    db_exec("UPDATE alert_delivery_queue SET delivered_at = NOW(), attempts = attempts + 1, last_error = NULL WHERE id = :id", [':id' => $queueId]);
                     db_exec("UPDATE alert_logs SET {$column} = 1 WHERE id = :alert_id", [':alert_id' => (int) $row['alert_id']]);
                 } else {
-                    db_exec(
-                        'UPDATE alert_delivery_queue
-                         SET attempts = attempts + 1,
-                             available_at = DATE_ADD(NOW(), INTERVAL 5 MINUTE),
-                             last_error = :error
-                         WHERE id = :id',
-                        [':error' => 'Notification provider returned failure', ':id' => $queueId]
-                    );
+                    self::markFailed($queueId, 'Notification provider returned failure');
                 }
             }
 
