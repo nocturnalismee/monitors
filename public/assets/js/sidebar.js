@@ -66,17 +66,47 @@
   });
 
   let mobileLastFocused = null;
+  const sidebar = document.getElementById("monitorsSidebar");
+  const sidebarCloseBtn = document.querySelector("[data-sidebar-close]");
+  const mobileToggleText = document.querySelector(".sidebar-mobile-toggle-text");
+  const pageMain = document.querySelector("main");
+  const mobileFocusableSelector =
+    'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
   const isMobileOpen = () => body.classList.contains("sidebar-open-mobile");
 
   const setMobileAria = () => {
-    if (mobileBtn) mobileBtn.setAttribute("aria-expanded", String(isMobileOpen()));
+    if (!mobileBtn) return;
+    const open = isMobileOpen();
+    mobileBtn.setAttribute("aria-expanded", String(open));
+    if (mobileToggleText) {
+      mobileToggleText.textContent = open ? "Close" : "Menu";
+    }
+  };
+
+  const setBackgroundInert = (inert) => {
+    if (!pageMain) return;
+    if (inert) {
+      pageMain.setAttribute("inert", "");
+      pageMain.setAttribute("aria-hidden", "true");
+    } else {
+      pageMain.removeAttribute("inert");
+      pageMain.removeAttribute("aria-hidden");
+    }
+  };
+
+  const getMobileFocusables = () => {
+    if (!sidebar) return [];
+    return Array.from(sidebar.querySelectorAll(mobileFocusableSelector)).filter(
+      (el) => el.getClientRects().length > 0,
+    );
   };
 
   const closeMobileSidebar = (restoreFocus) => {
     if (!isMobileOpen()) return;
     body.classList.remove("sidebar-open-mobile");
     setMobileAria();
+    setBackgroundInert(false);
     if (restoreFocus && mobileLastFocused && typeof mobileLastFocused.focus === "function") {
       mobileLastFocused.focus();
     }
@@ -89,11 +119,24 @@
       mobileLastFocused = document.activeElement;
       body.classList.add("sidebar-open-mobile");
       setMobileAria();
+      setBackgroundInert(true);
+      requestAnimationFrame(() => {
+        const focusables = getMobileFocusables();
+        if (focusables.length > 0) {
+          focusables[0].focus();
+        } else if (sidebar) {
+          sidebar.focus();
+        }
+      });
     }
   });
 
+  sidebarCloseBtn?.addEventListener("click", () => {
+    closeMobileSidebar(true);
+  });
+
   overlay?.addEventListener("click", () => {
-    closeMobileSidebar(false);
+    closeMobileSidebar(true);
   });
 
   document.querySelectorAll(".monitors-sidebar .nav-link").forEach((link) => {
@@ -103,8 +146,23 @@
   });
 
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && isMobileOpen()) {
+    if (!isMobileOpen()) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
       closeMobileSidebar(true);
+      return;
+    }
+    if (event.key !== "Tab") return;
+    const focusables = getMobileFocusables();
+    if (focusables.length === 0) return;
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
     }
   });
 })();

@@ -134,25 +134,25 @@ function renderAdminRowCells(s) {
     String(s.status || ""),
   );
   return `
-    <td><span class="table-cell-truncate" title="${SM.escapeHtml(String(s.name ?? ""))}">${SM.escapeHtml(s.name)}</span></td>
-    <td>${SM.escapeHtml(s.location ?? "-")}</td>
-    <td class="font-mono">${SM.escapeHtml(formatUptime(s.uptime))}</td>
-    <td>
+    <td data-label="Server"><span class="table-cell-truncate" title="${SM.escapeHtml(String(s.name ?? ""))}">${SM.escapeHtml(s.name)}</span></td>
+    <td data-label="Location">${SM.escapeHtml(s.location ?? "-")}</td>
+    <td data-label="Uptime" class="font-mono">${SM.escapeHtml(formatUptime(s.uptime))}</td>
+    <td data-label="CPU">
       <div class="cpu-cell">
         <div class="cpu-value font-mono ${SM.cpuSeverityClass(s.cpu_load)}" title="${SM.cpuLoadSeverity(s.cpu_load) !== 'ok' ? 'CPU load exceeds threshold' : 'CPU load normal'}">${SM.escapeHtml(Number(s.cpu_load || 0).toFixed(2))}</div>
         ${SM.getCpuSparkline(s)}
       </div>
     </td>
-    <td>${SM.renderUsageCell(s.ram_used, s.ram_total, "RAM")}</td>
-    <td>${SM.renderUsageCell(s.hdd_used, s.hdd_total, "Disk")}</td>
-    <td class="d-none d-xl-table-cell">${SM.panelBrandChip(s.panel_profile)}</td>
-    <td>${renderServiceSummary(serviceSummary)}</td>
-    <td>
+    <td data-label="RAM">${SM.renderUsageCell(s.ram_used, s.ram_total, "RAM")}</td>
+    <td data-label="Disk">${SM.renderUsageCell(s.hdd_used, s.hdd_total, "Disk")}</td>
+    <td data-label="Panel" class="d-none d-xl-table-cell">${SM.panelBrandChip(s.panel_profile)}</td>
+    <td data-label="Services">${renderServiceSummary(serviceSummary)}</td>
+    <td data-label="NET">
       <div class="net-line"><i class="ti ti-arrow-down" aria-label="In"></i> <span class="font-mono">${SM.escapeHtml(SM.formatBps(s.network_in_bps))}</span></div>
       <div class="net-line text-secondary"><i class="ti ti-arrow-up" aria-label="Out"></i> <span class="font-mono">${SM.escapeHtml(SM.formatBps(s.network_out_bps))}</span></div>
     </td>
-    <td class="font-mono">${SM.escapeHtml(SM.formatMailQueue(s.mail_mta, s.mail_queue_total))}</td>
-    <td><span class="badge ${SM.statusClass(s.status)} text-uppercase">${SM.escapeHtml(s.status ?? "pending")}</span></td>
+    <td data-label="Queue" class="font-mono">${SM.escapeHtml(SM.formatMailQueue(s.mail_mta, s.mail_queue_total))}</td>
+    <td data-label="Status"><span class="badge ${SM.statusClass(s.status)} text-uppercase">${SM.escapeHtml(s.status ?? "pending")}</span></td>
   `;
 }
 

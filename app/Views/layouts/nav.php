@@ -21,7 +21,10 @@ if ($brandingLogoRaw !== '') {
     }
 }
 ?>
-<aside class="monitors-sidebar" id="monitorsSidebar">
+<aside class="monitors-sidebar" id="monitorsSidebar" tabindex="-1">
+    <button type="button" class="btn btn-soft sidebar-mobile-close d-md-none" data-sidebar-close aria-label="Close navigation">
+        <i class="ti ti-x" aria-hidden="true"></i>
+    </button>
     <div class="monitors-sidebar-brand">
         <a class="text-decoration-none fw-bold fs-5 monitors-brand-link" href="<?= e(app_url('dashboard')) ?>">
             <?php if ($brandingLogoUrl !== ''): ?>
@@ -108,7 +111,17 @@ if ($brandingLogoRaw !== '') {
         </div>
     </div>
 </aside>
-<button type="button" class="btn btn-info sidebar-mobile-toggle d-md-none" data-sidebar-toggle-mobile aria-expanded="false" aria-controls="monitorsSidebar">
-    <i class="ti ti-layout-sidebar"></i>
-</button>
+<header class="mobile-topbar d-md-none">
+    <a class="mobile-topbar-brand" href="<?= e(app_url('dashboard')) ?>">
+        <?php if ($brandingLogoUrl !== ''): ?>
+            <img class="monitors-brand-logo" src="<?= e($brandingLogoUrl) ?>" alt="">
+        <?php else: ?>
+            <i class="ti ti-server text-cyan" aria-hidden="true"></i>
+        <?php endif; ?>
+        <span><?= e(APP_NAME) ?></span>
+    </a>
+    <button type="button" class="btn btn-soft sidebar-mobile-toggle" data-sidebar-toggle-mobile aria-expanded="false" aria-controls="monitorsSidebar">
+        <i class="ti ti-layout-sidebar" aria-hidden="true"></i><span class="sidebar-mobile-toggle-text">Menu</span>
+    </button>
+</header>
 <div class="sidebar-overlay d-md-none" data-sidebar-overlay></div>

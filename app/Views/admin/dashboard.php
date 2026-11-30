@@ -199,7 +199,7 @@ foreach ($unhealthyWorkers as $uw) {
                 </span>
             </div>
         </div>
-        <div class="table-responsive table-shell" data-ui-table>
+        <div class="table-responsive table-shell" data-ui-table tabindex="0" role="region" aria-label="Server summary">
             <div class="table-skeleton-overlay" aria-hidden="true"></div>
             <table class="table monitors-table dashboard-summary-table mb-0">
                 <colgroup>
@@ -281,14 +281,14 @@ foreach ($unhealthyWorkers as $uw) {
                     ])));
                     ?>
                     <tr data-server-id="<?= e((string) $sid) ?>" data-server-status="<?= e($status) ?>" data-server-search="<?= e($searchIndex) ?>" data-detail-url="<?= e(app_url('servers/' . $sid)) ?>" class="dashboard-row-link" tabindex="0" role="link" aria-label="Open details for <?= e((string) $row['name']) ?>">
-                        <td>
+                        <td data-label="Server">
                             <span class="table-cell-truncate" title="<?= e((string) $row['name']) ?>">
                                 <?= e((string) $row['name']) ?>
                             </span>
                         </td>
-                        <td><?= e($row['location'] ?? '-') ?></td>
-                        <td class="font-mono"><?= e(formatUptimeCompact((int) ($row['uptime'] ?? 0))) ?></td>
-                        <td>
+                        <td data-label="Location"><?= e($row['location'] ?? '-') ?></td>
+                        <td data-label="Uptime" class="font-mono"><?= e(formatUptimeCompact((int) ($row['uptime'] ?? 0))) ?></td>
+                        <td data-label="CPU">
                             <?php $cpuLoadVal = (float) ($row['cpu_load'] ?? 0); ?>
                             <?php $cpuSevClass = $cpuLoadVal > (float) ($cpuCriticalThreshold ?? 4) ? 'text-danger' : ($cpuLoadVal > (float) ($cpuWarnThreshold ?? 2) ? 'text-warning' : ''); ?>
                             <div class="cpu-cell">
@@ -296,7 +296,7 @@ foreach ($unhealthyWorkers as $uw) {
                                 <svg class="cpu-sparkline" width="60" height="18"><polyline fill="none" stroke="var(--sv-muted)" stroke-width="1.5" points="0,16.0 60,16.0"/></svg>
                             </div>
                         </td>
-                        <td>
+                        <td data-label="RAM">
                             <div class="resource-cell">
                                 <div class="resource-label">
                                     <span><?= e(formatBytes((int) ($row['ram_used'] ?? 0))) ?> / <?= e(formatBytes((int) ($row['ram_total'] ?? 0))) ?></span>
@@ -307,7 +307,7 @@ foreach ($unhealthyWorkers as $uw) {
                                 </div>
                             </div>
                         </td>
-                        <td>
+                        <td data-label="Disk">
                             <div class="resource-cell">
                                 <div class="resource-label">
                                     <span><?= e(formatBytes((int) ($row['hdd_used'] ?? 0))) ?> / <?= e(formatBytes((int) ($row['hdd_total'] ?? 0))) ?></span>
@@ -318,8 +318,8 @@ foreach ($unhealthyWorkers as $uw) {
                                 </div>
                             </div>
                         </td>
-                        <td class="d-none d-xl-table-cell"><?= panel_brand_chip((string) ($row['panel_profile'] ?? 'generic')) ?></td>
-                        <td>
+                        <td data-label="Panel" class="d-none d-xl-table-cell"><?= panel_brand_chip((string) ($row['panel_profile'] ?? 'generic')) ?></td>
+                        <td data-label="Services">
                             <?php if ($serviceDown > 0 || $serviceUnknown > 0): ?>
                                 <?php if ($serviceDown > 0): ?>
                                     <span class="text-danger fw-semibold me-2">
@@ -337,13 +337,13 @@ foreach ($unhealthyWorkers as $uw) {
                                 </span>
                             <?php endif; ?>
                         </td>
-                        <td>
+                        <td data-label="NET">
                             <div class="net-line"><i class="ti ti-arrow-down" aria-label="In"></i> <span class="font-mono"><?= e(formatNetworkBps((int) ($row['network_in_bps'] ?? 0))) ?></span></div>
                             <div class="net-line text-secondary"><i class="ti ti-arrow-up" aria-label="Out"></i> <span class="font-mono"><?= e(formatNetworkBps((int) ($row['network_out_bps'] ?? 0))) ?></span></div>
                         </td>
                         <?php $mailQueue = max(0, (int) ($row['mail_queue_total'] ?? 0)); ?>
-                        <td class="font-mono"><?= e((string) $mailQueue) ?></td>
-                        <td><span class="badge <?= e('badge-' . $status) ?> text-uppercase"><?= e($status) ?></span></td>
+                        <td data-label="Queue" class="font-mono"><?= e((string) $mailQueue) ?></td>
+                        <td data-label="Status"><span class="badge <?= e('badge-' . $status) ?> text-uppercase"><?= e($status) ?></span></td>
                     </tr>
                 <?php endforeach; ?>
                 <?php if (!empty($showAllLink)): ?>

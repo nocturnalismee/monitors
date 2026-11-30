@@ -20,6 +20,9 @@ if (defined('MONITORS_PUBLIC_VIEW') && MONITORS_PUBLIC_VIEW === true) {
 if ($sidebarCollapsedCookie === '1') {
     $bodyClasses[] = 'sidebar-collapsed';
 }
+$requestPath = parse_url((string) ($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_PATH);
+$needsCharts = !empty($needsCharts) || (is_string($requestPath)
+    && preg_match('#^/(?:servers|ping|ip-reputation)/[0-9]+/?$#', $requestPath) === 1);
 ?>
 <!doctype html>
 <html lang="en" data-bs-theme="dark">
@@ -47,7 +50,9 @@ if ($sidebarCollapsedCookie === '1') {
         } catch (e) {}
       })();
     </script>
+    <?php if ($needsCharts): ?>
     <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
+    <?php endif; ?>
     <script src="<?= e(asset_url('assets/js/common.js')) ?>"></script>
 </head>
 <body class="<?= e(implode(' ', $bodyClasses)) ?>">
