@@ -163,9 +163,11 @@ try {
                 'INSERT INTO metrics_history (server_id, bucket_seconds, recorded_at, uptime, ram_total, ram_used, hdd_total, hdd_used, cpu_load, network_in_bps, network_out_bps, mail_mta, mail_queue_total, panel_profile)
                  VALUES (?, 300, FROM_UNIXTIME(FLOOR(UNIX_TIMESTAMP(NOW() - INTERVAL ? MINUTE) / 300) * 300), 100, 2048, 1000, 50000, 25000, 2.5, 80000, 70000, 1, 2, "generic")'
             );
-            // Two 300-buckets ~26h/25h ago (7d history slice AND 30d middle slice).
+            // Two 300-buckets ~26h/30h ago (7d history slice AND 30d middle
+            // slice). Keep them hours apart so the 30d hourly re-bucket never
+            // merges them into one row.
             $hist300->execute([$sid, 1560]);
-            $hist300->execute([$sid, 1505]);
+            $hist300->execute([$sid, 1800]);
             // One 300-bucket 13 days ago (30d middle slice only).
             $hist300->execute([$sid, 13 * 1440 + 30]);
 
