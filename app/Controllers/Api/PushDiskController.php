@@ -38,10 +38,6 @@ final class PushDiskController
             @set_time_limit(15);
         }
 
-        if (!self::dbTableExists('disk_health_states') || !self::dbTableExists('disk_health_metrics')) {
-            json_response(['error' => 'Disk health tables are not ready'], 503);
-        }
-
         // Shared ingest auth: token lookup, IP allowlist, per-server rate
         // limit, body caps, and HMAC-SHA256 request signing.
         $auth = \App\Services\PushAuthService::authenticate($request, [
@@ -50,6 +46,13 @@ final class PushDiskController
             'rate_max' => 120,
             'signature_required' => self::diskSettingGet('agent_push_signature_required', '1') === '1',
         ]);
+
+        // Table readiness is only probed after authentication succeeds so an
+        // unauthenticated request can never learn table/DB state.
+        if (!self::dbTableExists('disk_health_states') || !self::dbTableExists('disk_health_metrics')) {
+            json_response(['error' => 'Disk health tables are not ready'], 503);
+        }
+
         $server = $auth['server'];
         $serverId = $auth['server_id'];
         $payload = $auth['data'];

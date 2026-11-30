@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Http\Request;
+use RuntimeException;
 use Throwable;
 
 /**
@@ -85,15 +86,19 @@ final class PushAuthService
             api_rate_limit_exceeded();
         }
 
-        $raw = file_get_contents('php://input');
-        if (!is_string($raw)) {
+        $fp = fopen('php://input', 'rb');
+        if ($fp === false) {
             json_response(['error' => 'Unable to read request body'], 400);
+        }
+        try {
+            $raw = self::readBody($fp, $maxBodyBytes);
+        } catch (RuntimeException $e) {
+            json_response(['error' => $e->getMessage()], $e->getCode() === 413 ? 413 : 400);
+        } finally {
+            fclose($fp);
         }
         if (trim($raw) === '') {
             json_response(['error' => 'Empty request body'], 400);
-        }
-        if (strlen($raw) > $maxBodyBytes) {
-            json_response(['error' => 'Payload too large'], 413);
         }
 
         $signedTimestamp = trim((string) ($request->header('X-Server-Timestamp') ?? ''));
@@ -141,6 +146,29 @@ final class PushAuthService
             'agent_ts' => $agentTs,
             'data' => $data,
         ];
+    }
+
+    /**
+     * Read at most $maxBytes from a request body stream.
+     *
+     * Reads one byte past the cap so an oversized body can be detected without
+     * ever buffering more than the configured limit (defends against chunked
+     * requests that omit Content-Length). A non-positive cap is clamped to 1.
+     *
+     * @param resource $stream
+     * @throws RuntimeException 400 when the stream cannot be read, 413 when the body is too large
+     */
+    public static function readBody($stream, int $maxBytes): string
+    {
+        $limit = max(1, $maxBytes);
+        $raw = stream_get_contents($stream, $limit + 1);
+        if (!is_string($raw)) {
+            throw new RuntimeException('Unable to read request body', 400);
+        }
+        if (strlen($raw) > $limit) {
+            throw new RuntimeException('Payload too large', 413);
+        }
+        return $raw;
     }
 
     /**
