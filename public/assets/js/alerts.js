@@ -23,22 +23,138 @@ let monitorsAlertsInitialized = monitorsLastAlertId > 0;
 // var (not const): dashboard.js / public.js alias the same name on shared pages.
 var SM = window.SM ?? window.Monitors;
 
-function playAlertBeep() {
-  if (window.MONITORS_ALERT_SOUND_ENABLED === false) return;
+// Browsers only allow audio after the user has interacted with the document
+// (Chrome: NotAllowedError, Safari: needs the element primed inside a gesture).
+// Keep one shared, preloaded element and unlock it on the first interaction.
+const alertAudio = {
+  el: null,
+  unlocked: false,
+  blocked: false,
+  hintShown: false,
+  pendingBeep: false,
+};
+
+function alertVolume() {
+  return Math.max(0, Math.min(10, Number(window.MONITORS_ALERT_SOUND_VOLUME ?? 8))) / 10;
+}
+
+function getAlertAudio() {
+  if (alertAudio.el) return alertAudio.el;
   const url = window.MONITORS_ALERT_SOUND_URL || "";
-  if (!url) return;
-  try {
-    const audio = new Audio(url);
-    const volume = Math.max(0, Math.min(10, Number(window.MONITORS_ALERT_SOUND_VOLUME ?? 8))) / 10;
-    audio.volume = volume;
-    const playPromise = audio.play();
-    if (playPromise && typeof playPromise.catch === "function") {
-      playPromise.catch((err) => console.error(err));
-    }
-  } catch (err) {
-    console.error(err);
+  if (!url) return null;
+  const audio = new Audio(url);
+  audio.preload = "auto";
+  alertAudio.el = audio;
+  return audio;
+}
+
+function showSoundHint() {
+  if (alertAudio.hintShown) return;
+  const container = document.getElementById("monitors-alert-toast-container");
+  if (!container) return;
+  alertAudio.hintShown = true;
+  const div = document.createElement("div");
+  div.className = "toast align-items-center border-0 toast-severity toast-severity-warning";
+  div.setAttribute("role", "status");
+  div.setAttribute("aria-live", "polite");
+  div.innerHTML = `
+    <div class="d-flex">
+      <div class="toast-body">
+        <strong>Alert sound is blocked</strong><br>
+        Click anywhere on the page to enable notification sounds.
+      </div>
+      <button type="button" class="btn-close me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button>
+    </div>
+  `;
+  container.appendChild(div);
+  if (window.bootstrap?.Toast) {
+    new bootstrap.Toast(div, { autohide: false }).show();
   }
 }
+
+function unlockAlertAudio() {
+  const audio = getAlertAudio();
+  if (!audio || alertAudio.unlocked) return;
+  const previousVolume = audio.volume;
+  audio.muted = true;
+  const restore = () => {
+    audio.pause();
+    try {
+      audio.currentTime = 0;
+    } catch (err) {}
+    audio.muted = false;
+    audio.volume = previousVolume;
+  };
+  try {
+    const playPromise = audio.play();
+    if (playPromise && typeof playPromise.then === "function") {
+      playPromise
+        .then(() => {
+          restore();
+          alertAudio.unlocked = true;
+          alertAudio.blocked = false;
+          if (alertAudio.pendingBeep) {
+            alertAudio.pendingBeep = false;
+            playAlertBeep();
+          }
+        })
+        .catch(() => {
+          audio.muted = false;
+          audio.volume = previousVolume;
+        });
+    } else {
+      restore();
+      alertAudio.unlocked = true;
+    }
+  } catch (err) {
+    audio.muted = false;
+    audio.volume = previousVolume;
+  }
+}
+
+function playAlertBeep() {
+  if (window.MONITORS_ALERT_SOUND_ENABLED === false) return;
+  const audio = getAlertAudio();
+  if (!audio) return;
+  audio.volume = alertVolume();
+  try {
+    audio.currentTime = 0;
+  } catch (err) {}
+  const playPromise = audio.play();
+  if (playPromise && typeof playPromise.then === "function") {
+    playPromise
+      .then(() => {
+        alertAudio.unlocked = true;
+        alertAudio.blocked = false;
+      })
+      .catch((err) => {
+        if (err && err.name === "NotAllowedError") {
+          alertAudio.blocked = true;
+          alertAudio.pendingBeep = true;
+          showSoundHint();
+          return;
+        }
+        console.error(err);
+      });
+    return;
+  }
+  alertAudio.unlocked = true;
+}
+
+function handleAlertSoundGesture() {
+  document.removeEventListener("pointerdown", handleAlertSoundGesture, true);
+  document.removeEventListener("keydown", handleAlertSoundGesture, true);
+  unlockAlertAudio();
+}
+
+document.addEventListener("pointerdown", handleAlertSoundGesture, true);
+document.addEventListener("keydown", handleAlertSoundGesture, true);
+
+document.querySelectorAll("[data-alert-sound-test]").forEach((button) => {
+  button.addEventListener("click", () => {
+    playAlertBeep();
+  });
+});
 
 function updateLastAlertId(id) {
   const numericId = Number(id);

@@ -120,6 +120,13 @@
                             <div class="field-help">Applies to new browser alert popups.</div>
                         </div>
                         <div class="col-md-4">
+                            <label class="form-label d-block">Test Sound</label>
+                            <button type="button" class="btn btn-soft" data-alert-sound-test>
+                                <i class="ti ti-volume me-1" aria-hidden="true"></i>Play Test Sound
+                            </button>
+                            <div class="field-help">Browsers block background audio until you interact with the page. A test click enables it.</div>
+                        </div>
+                        <div class="col-md-4">
                             <label class="form-label" for="setting-alert-flap-suppress">Service Flap Suppress (minutes)</label>
                             <input class="form-control" type="number" min="0" name="alert_service_flap_suppress_minutes" id="setting-alert-flap-suppress" value="<?= e($settings['alert_service_flap_suppress_minutes']) ?>">
                         </div>
