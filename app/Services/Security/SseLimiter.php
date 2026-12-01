@@ -17,6 +17,14 @@ final class SseLimiter
     public const FAILURE_FULL = 'full';
     public const FAILURE_UNAVAILABLE = 'unavailable';
 
+    /**
+     * A dashboard tab holds two streams (/api/stream + /api/events), and every
+     * admin page holds one (/api/events). Four slots allow one dashboard tab
+     * plus a reload overlap or a second admin tab before the cap kicks in.
+     */
+    public const DEFAULT_USER_SLOTS = 4;
+    public const DEFAULT_GLOBAL_SLOTS = 20;
+
     private const MIN_SLOTS = 1;
     private const MAX_USER_SLOTS = 16;
     private const MAX_GLOBAL_SLOTS = 200;
@@ -35,7 +43,7 @@ final class SseLimiter
      * @return callable|null Idempotent release closure, or null when a cap is hit
      *                       (or the lock directory is unusable).
      */
-    public static function acquire(int $userId, int $maxPerUser = 2, int $maxGlobal = 20): ?callable
+    public static function acquire(int $userId, int $maxPerUser = self::DEFAULT_USER_SLOTS, int $maxGlobal = self::DEFAULT_GLOBAL_SLOTS): ?callable
     {
         self::$lastFailure = null;
 

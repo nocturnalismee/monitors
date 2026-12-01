@@ -85,6 +85,31 @@ try {
     $releases[] = $gb;
     $gb();
 
+    // 4b. Default per-user cap: a dashboard tab needs two streams, so the
+    // default must leave room for a reload overlap or a second admin tab.
+    $defaultReleases = [];
+    for ($i = 1; $i <= SseLimiter::DEFAULT_USER_SLOTS; $i++) {
+        $slot = SseLimiter::acquire($userA);
+        assert_sse(is_callable($slot), 'default per-user cap must allow slot ' . $i);
+        assert_sse(SseLimiter::lastFailure() === null, 'successful default acquire clears the failure reason');
+        $defaultReleases[] = $slot;
+    }
+
+    $overflow = SseLimiter::acquire($userA);
+    assert_sse($overflow === null, 'default per-user cap must reject the slot after DEFAULT_USER_SLOTS');
+    assert_sse(
+        SseLimiter::lastFailure() === SseLimiter::FAILURE_FULL,
+        'default cap exhaustion must report FAILURE_FULL'
+    );
+
+    foreach ($defaultReleases as $slot) {
+        $slot();
+    }
+
+    $reacquired = SseLimiter::acquire($userA);
+    assert_sse(is_callable($reacquired), 'default slots must be reusable after release');
+    $reacquired();
+
     // Session revalidation helpers.
     $idleMinutes = max(5, (int) setting_get('session_idle_timeout_minutes'));
     $absoluteMinutes = max(15, (int) setting_get('session_absolute_timeout_minutes'));
